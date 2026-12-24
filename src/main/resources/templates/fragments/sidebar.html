@@ -1,0 +1,12 @@
+<aside xmlns:th="http://www.thymeleaf.org" th:fragment="sidebar" class="sidebar">
+  <div class="brand"><span class="brand-icon">M</span><div>MIG BOARD<small>Migration Workbench</small></div></div>
+  <div class="nav-caption">이관 워크스페이스</div>
+  <button :class="{active:view==='all'}" @click="setView('all')"><span class="nav-icon">▤</span> 매핑 관리</button>
+  <button :class="{active:view==='approved'}" @click="setView('approved')"><span class="nav-icon">✓</span> 승인본 / ETL 전달</button>
+  <button :class="{active:view==='history'}" @click="setView('history')"><span class="nav-icon">↺</span> 변경 이력</button>
+  <div class="nav-caption track-title">이관 트랙</div>
+  <button v-for="t in tracks" :key="t.value" :class="{active:track===t.value&&view==='all'}" @click="setTrack(t.value)">
+    <span class="track-dot" :class="t.value"></span><span v-text="t.label"></span>
+  </button>
+  <div class="sidebar-bottom"><div class="demo-pill">● 로컬 검토용 MVP</div><small>업무 데이터 미연결 · v0.1.0</small></div>
+</aside>

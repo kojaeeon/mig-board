@@ -1,0 +1,20 @@
+<script xmlns:th="http://www.thymeleaf.org" th:fragment="grid" type="text/x-template" id="mapping-grid-template">
+  <div class="grid-scroll">
+    <table>
+      <thead><tr><th>ID</th><th>트랙</th><th>업무명</th><th class="source-head">AS-IS</th><th class="target-head">TO-BE</th><th>변환 규칙</th><th>상태</th><th>버전</th></tr></thead>
+      <tbody>
+        <tr v-for="r in rows" :key="r.id" :class="{selected:r.id===selectedId}" @click="$emit('select',r)" tabindex="0" @keydown.enter="$emit('select',r)">
+          <td class="mono muted" v-text="'M-'+String(r.id).padStart(4,'0')"></td>
+          <td><span class="track-short" v-text="trackLabel(r.track)"></span></td>
+          <td class="business-name" v-text="r.businessName"></td>
+          <td><span class="db-table" v-text="r.sourceTable"></span><span class="db-column" v-text="r.sourceColumn"></span></td>
+          <td><span class="db-table" v-text="r.targetTable"></span><span class="db-column" v-text="r.targetColumn"></span></td>
+          <td class="rule-cell" :title="r.transformRule" v-text="r.transformRule"></td>
+          <td><span class="status" :class="r.status.toLowerCase()" v-text="statusLabel(r.status)"></span></td>
+          <td class="mono muted" v-text="'v'+r.version"></td>
+        </tr>
+        <tr v-if="!rows.length"><td colspan="8" class="empty">조건에 맞는 매핑이 없습니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</script>

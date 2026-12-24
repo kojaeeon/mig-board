@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.mapping.MappingMapper">
+  <sql id="columns">id,track,source_table,source_column,target_table,target_column,business_name,transform_rule,owner,status,version,changed_at,review_note</sql>
+  <select id="list" resultType="com.kja.migboard.mapping.Mapping">SELECT <include refid="columns"/> FROM mapping ORDER BY id DESC</select>
+  <select id="find" resultType="com.kja.migboard.mapping.Mapping">SELECT <include refid="columns"/> FROM mapping WHERE id=#{id}</select>
+  <select id="history" resultType="com.kja.migboard.mapping.MappingHistory">SELECT history_id,mapping_id,version,track,source_table,source_column,target_table,target_column,business_name,transform_rule,owner,status,changed_at,review_note,actor,action FROM mapping_history WHERE mapping_id=#{id} ORDER BY version DESC</select>
+  <select id="count" resultType="int">SELECT COUNT(*) FROM mapping</select>
+  <insert id="insert">
+    INSERT INTO mapping(track,source_table,source_column,target_table,target_column,business_name,transform_rule,owner,status,version,changed_at)
+    VALUES(#{input.track},#{input.sourceTable},#{input.sourceColumn},#{input.targetTable},#{input.targetColumn},#{input.businessName},#{input.transformRule},#{owner},'DRAFT',1,#{at})
+  </insert>
+  <select id="lastId" resultType="long">SELECT last_insert_rowid()</select>
+  <update id="update">
+    UPDATE mapping SET track=#{input.track},source_table=#{input.sourceTable},source_column=#{input.sourceColumn},
+      target_table=#{input.targetTable},target_column=#{input.targetColumn},business_name=#{input.businessName},
+      transform_rule=#{input.transformRule},status='DRAFT',review_note='',version=version+1,changed_at=#{at}
+    WHERE id=#{id} AND version=#{version} AND owner=#{owner} AND status IN ('DRAFT','RETURNED')
+  </update>
+  <update id="submit">
+    UPDATE mapping SET status='SUBMITTED',review_note='',version=version+1,changed_at=#{at}
+    WHERE id=#{id} AND version=#{version} AND owner=#{owner} AND status IN ('DRAFT','RETURNED')
+  </update>
+  <update id="review">
+    UPDATE mapping SET status=#{status},review_note=#{note},version=version+1,changed_at=#{at}
+    WHERE id=#{id} AND version=#{version} AND status='SUBMITTED'
+  </update>
+  <insert id="audit">
+    INSERT INTO mapping_history(mapping_id,version,track,source_table,source_column,target_table,target_column,business_name,transform_rule,owner,status,changed_at,review_note,actor,action)
+    SELECT id,version,track,source_table,source_column,target_table,target_column,business_name,transform_rule,owner,status,changed_at,review_note,#{actor},#{action}
+    FROM mapping WHERE id=#{id}
+  </insert>
+</mapper>

@@ -1,0 +1,10 @@
+target/
+data/
+*.sqlite*
+*.db
+*.log
+.idea/
+.vscode/
+.env
+application-local.yml
+.DS_Store

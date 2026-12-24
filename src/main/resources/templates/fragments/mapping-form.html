@@ -1,0 +1,19 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="form" v-if="editing" class="modal-backdrop" @click.self="closeEdit">
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <div class="modal-header"><div><h2 id="edit-title" v-text="form.id?'매핑 수정':'신규 매핑 등록'"></h2><p>업무 기준의 AS-IS / TO-BE 정의를 작성하세요.</p></div><button class="btn ghost" @click="closeEdit">닫기</button></div>
+    <form @submit.prevent="save">
+      <div class="form-body">
+        <label>이관 트랙<select v-model="form.track" required><option v-for="t in tracks" :value="t.value" v-text="t.label"></option></select></label>
+        <label>업무명<input v-model.trim="form.businessName" maxlength="160" required placeholder="예: 계좌번호"></label>
+        <div class="pair">
+          <fieldset><legend>AS-IS 원본</legend><label>테이블<input v-model.trim="form.sourceTable" maxlength="128" required></label><label>컬럼<input v-model.trim="form.sourceColumn" maxlength="128" required></label></fieldset>
+          <fieldset><legend>TO-BE 대상</legend><label>테이블<input v-model.trim="form.targetTable" maxlength="128" required></label><label>컬럼<input v-model.trim="form.targetColumn" maxlength="128" required></label></fieldset>
+        </div>
+        <label>변환/업무 규칙<textarea v-model.trim="form.transformRule" maxlength="2000" required rows="4" placeholder="예: A → 01, S → 02. 미정의 값은 검토."></textarea></label>
+        <small class="muted">변환 규칙은 문서로 저장하며 SQL 또는 명령으로 실행하지 않습니다.</small>
+        <p v-if="error" class="error" role="alert" v-text="error"></p>
+      </div>
+      <div class="modal-actions"><button class="btn ghost" type="button" @click="closeEdit">취소</button><button class="btn primary" type="submit" :disabled="busy">초안 저장</button></div>
+    </form>
+  </section>
+</div>
