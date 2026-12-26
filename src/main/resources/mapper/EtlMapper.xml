@@ -17,11 +17,19 @@
     FROM etl_plan p
     JOIN etl_connection s ON s.id=p.source_id
     JOIN etl_connection t ON t.id=p.target_id
+    WHERE NOT EXISTS (SELECT 1 FROM etl_plan_deletion d WHERE d.plan_id=p.id)
     ORDER BY p.id DESC
   </select>
   <select id="plan" resultType="map">
     SELECT * FROM etl_plan WHERE id=#{id}
+      AND NOT EXISTS (SELECT 1 FROM etl_plan_deletion WHERE plan_id=#{id})
   </select>
+  <insert id="deletePlan">
+    INSERT INTO etl_plan_deletion(plan_id,deleted_by,deleted_at)
+    SELECT id,#{actor},#{at} FROM etl_plan WHERE id=#{id} AND status!='RUNNING'
+      AND NOT EXISTS (SELECT 1 FROM etl_plan_deletion WHERE plan_id=#{id})
+      AND NOT EXISTS (SELECT 1 FROM etl_run WHERE plan_id=#{id} AND status='RUNNING')
+  </insert>
   <select id="insertPlan" resultType="long" affectData="true" flushCache="true">
     INSERT INTO etl_plan(name,track,source_id,target_id,mappings_json,batch_size,note,created_by,created_at)
     VALUES(#{input.name},#{input.track},#{input.sourceId},#{input.targetId},#{snapshots},#{input.batchSize},#{input.note},#{actor},#{at})
@@ -32,12 +40,15 @@
   </update>
   <update id="startPlan">
     UPDATE etl_plan SET status='RUNNING' WHERE id=#{id} AND status='READY'
+      AND NOT EXISTS (SELECT 1 FROM etl_plan_deletion WHERE plan_id=#{id})
   </update>
   <update id="finishPlan">
     UPDATE etl_plan SET status=#{status} WHERE id=#{id}
   </update>
   <select id="runs" resultType="map">
-    SELECT * FROM etl_run ORDER BY id DESC
+    SELECT * FROM etl_run r
+    WHERE NOT EXISTS (SELECT 1 FROM etl_plan_deletion d WHERE d.plan_id=r.plan_id)
+    ORDER BY id DESC
   </select>
   <select id="run" resultType="map">
     SELECT * FROM etl_run WHERE id=#{id}

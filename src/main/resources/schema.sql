@@ -99,3 +99,8 @@ CREATE TABLE IF NOT EXISTS etl_run (
   mismatch_count INTEGER,
   message TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS etl_plan_deletion (
+  plan_id INTEGER PRIMARY KEY REFERENCES etl_plan(id),
+  deleted_by TEXT NOT NULL,
+  deleted_at TEXT NOT NULL
+);

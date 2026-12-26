@@ -16,6 +16,9 @@ public class EtlController {
     @PostMapping("/connections") public Object connection(@Valid @RequestBody EtlService.ConnectionInput input) { return service.connection(input); }
     @GetMapping("/plans") public Object plans() { return service.plans(); }
     @PostMapping("/plans") public Object plan(@Valid @RequestBody EtlService.PlanInput input,Authentication auth) { return service.plan(input,auth.getName()); }
+    @DeleteMapping("/plans/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void deletePlan(@PathVariable long id,Authentication auth) { service.deletePlan(id,auth.getName()); }
     @GetMapping("/sandbox-status") public Object sandboxStatus() { return service.sandboxStatus(); }
     @PostMapping("/oracle-demo") public Object oracleDemo() { return service.oracleDemo(); }
     @PostMapping("/demo") public Object demo() { return service.demo(); }

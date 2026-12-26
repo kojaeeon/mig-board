@@ -94,3 +94,9 @@ powershell -ExecutionPolicy Bypass -File scripts/oracle-free/Create-OracleDataba
 이 스크립트는 Oracle이 제공한 DBCA 응답 파일 템플릿에 로컬 암호를 넣어 FREE/FREEPDB1을 초기 생성한다.
 기존 OracleServiceFREE 또는 FREE 데이터 파일이 있으면 덮어쓰지 않고 중단한다.
 로그는 `data/oracle-free/dbca-create.log`에 기록한다. 관리자 암호 파일은 Git에서 제외된 접근 제한 폴더에 보관한다.
+
+## 테이블·컬럼 주석
+
+최초 스키마 준비 시 `03_comments.sql`도 실행해 원본·대상 계좌 테이블 2개와 각 테이블의 5개 컬럼에 한글 주석을 등록한다.
+이미 준비된 DB에는 FREEPDB1의 SYS 계정으로 이 SQL 파일만 실행할 수 있다. 데이터 행은 변경하지 않는다.
+DBX에서 새로고침하면 계좌번호, 고객명, 잔액, 개설일시, 메모 설명을 확인할 수 있다.

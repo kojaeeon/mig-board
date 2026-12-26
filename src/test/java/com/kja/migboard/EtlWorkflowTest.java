@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EtlWorkflowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private JsonNode postJson(String path,Object body,int status) throws Exception {
         var response=mvc.perform(post("/api/etl"+path).with(user("admin").roles("ADMIN")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)))
@@ -127,6 +128,43 @@ class EtlWorkflowTest {
         invalid=input(demo); invalid.put("track","TIBERO_UPGRADE"); postJson("/plans",invalid,400);
         postJson("/connections",Map.of("name","bad","protocol","JDBC","dbType","SQLITE","endpoint","not-jdbc"),400);
     }
+    @Test void deletingPlanHidesItAndPreservesHistoryAndTargetData() throws Exception {
+        var demo=postJson("/demo",Map.of(),200);
+        long id=postJson("/plans",input(demo),200).get("id").asLong();
+        String path="/plans/"+id;
+        postJson(path+"/check",Map.of(),200);
+        long runId=postJson(path+"/execute",Map.of(),200).get("id").asLong();
+        mvc.perform(delete("/api/etl"+path).with(user("admin").roles("ADMIN")).with(csrf()))
+            .andExpect(status().isNoContent());
+        for(var plan:getJson("/plans")) assertThat(plan.get("id").asLong()).isNotEqualTo(id);
+        for(var run:getJson("/runs")) assertThat(run.get("plan_id").asLong()).isNotEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT status FROM etl_plan WHERE id=?",String.class,id)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT status FROM etl_run WHERE id=?",String.class,runId)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT deleted_by FROM etl_plan_deletion WHERE plan_id=?",String.class,id)).isEqualTo("admin");
+        assertThat(jdbc.queryForObject("SELECT deleted_at FROM etl_plan_deletion WHERE plan_id=?",String.class,id)).isNotBlank();
+        try(var connection=DriverManager.getConnection(targetUrl(demo));var statement=connection.createStatement();
+            var rows=statement.executeQuery("SELECT COUNT(*) FROM DEMO_ACCOUNT_TARGET")) {
+            rows.next(); assertThat(rows.getInt(1)).isEqualTo(12);
+        }
+        for(String action:List.of("check","execute","validate")) postJson(path+"/"+action,Map.of(),404);
+        mvc.perform(get("/api/etl"+path+"/comparison").with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/etl"+path).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNotFound());
+    }
+    @Test void deletingDraftPlanAndRunningPlanProtection() throws Exception {
+        var demo=postJson("/demo",Map.of(),200);
+        long id=postJson("/plans",input(demo),200).get("id").asLong();
+        String path="/api/etl/plans/"+id;
+        jdbc.update("UPDATE etl_plan SET status='RUNNING' WHERE id=?",id);
+        mvc.perform(delete(path).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+        jdbc.update("UPDATE etl_plan SET status='DRAFT' WHERE id=?",id);
+        jdbc.update("INSERT INTO etl_run(plan_id,status,started_at) VALUES(?,'RUNNING','test')",id);
+        mvc.perform(delete(path).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etl_plan_deletion WHERE plan_id=?",Integer.class,id)).isZero();
+        jdbc.update("UPDATE etl_run SET status='FAILED' WHERE plan_id=?",id);
+        mvc.perform(delete(path).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/etl/plans/9223372036854775807").with(user("admin").roles("ADMIN")).with(csrf()))
+            .andExpect(status().isNotFound());
+    }
     @Test void connectionProfilesGenerateAndRestoreConnectionDetails() throws Exception {
         var oracle=postJson("/connections",Map.of("name","Oracle 개발 원본","protocol","JDBC","dbType","ORACLE",
             "host","db.internal","database","ORCLPDB1","username","reader","credentialRef","SOURCE_PASSWORD"),200);
@@ -174,8 +212,10 @@ class EtlWorkflowTest {
             mvc.perform(get("/api/etl/plans/1/comparison").with(user("other").roles(role))).andExpect(status().isForbidden());
             mvc.perform(get("/api/etl/plans").with(user("other").roles(role))).andExpect(status().isForbidden());
             mvc.perform(post("/api/etl/demo").with(user("other").roles(role)).with(csrf())).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/etl/plans/1").with(user("other").roles(role)).with(csrf())).andExpect(status().isForbidden());
         }
         mvc.perform(post("/api/etl/demo").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/etl/plans/1").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
     }
     @Test void oracleSandboxRequiresExplicitConfigurationAndAdmin() throws Exception {
         mvc.perform(get("/api/etl/sandbox-status").with(user("admin").roles("ADMIN")))

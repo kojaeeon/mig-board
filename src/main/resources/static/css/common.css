@@ -152,6 +152,10 @@ button:disabled {
 .plan-item { display: block; width: 100%; padding: 20px; border: 0; border-bottom: 1px solid var(--border); background: white; color: inherit; text-align: left; }
 .plan-item.selected, .plan-item:hover { background: #eff5ff; }
 .plan-item small { color: var(--muted); }
+.etl-plan-row { display: flex; align-items: center; gap: 12px; padding-right: 20px; border-bottom: 1px solid var(--border); }
+.etl-plan-row.selected { background: #eff5ff; }
+.etl-plan-row > .plan-item { flex: 1; min-width: 0; border-bottom: 0; overflow-wrap: anywhere; }
+.etl-plan-row > .btn { flex-shrink: 0; }
 .mapping-choice { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 22px 0 0; }
 .mapping-choice legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
 .checkbox-row { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 10px 0; }

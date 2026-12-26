@@ -68,6 +68,11 @@ public class EtlService {
         for(var plan:plans) plan.put("mappings",snapshots(plan));
         return plans;
     }
+    public synchronized void deletePlan(long id,String actor) {
+        getPlan(id);
+        if(mapper.deletePlan(id,actor,now())!=1)
+            throw conflict("수행 중인 계획은 삭제할 수 없습니다. 수행이 끝난 뒤 다시 시도하세요.");
+    }
     public Map<String,Object> connection(ConnectionInput input) {
         input=ConnectionProfiles.normalize(input);
         if(input.protocol().equals("JDBC") && (!input.endpoint().startsWith("jdbc:") || clean(input.driver()).isBlank()))

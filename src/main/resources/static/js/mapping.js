@@ -32,7 +32,7 @@ async function api(url, options = {}) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.message || "요청 실패 (" + response.status + ")");
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 Vue.createApp({
   mixins: [window.EtlWorkspace, window.AccountWorkspace],

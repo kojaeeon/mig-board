@@ -94,7 +94,8 @@ window.EtlWorkspace = {
       try {
         const [connections, plans, runs, presets, sandbox] = await Promise.all([api('/api/etl/connections'),api('/api/etl/plans'),api('/api/etl/runs'),api('/api/etl/connection-presets'),api('/api/etl/sandbox-status')]);
         this.oracleEnabled=sandbox.oracleEnabled; this.connections=connections; this.plans=plans; this.runs=runs; this.connectionPresets=presets;
-        if (!this.etlPlanId) this.etlPlanId=new URLSearchParams(location.search).get('plan') || plans[0]?.id || '';
+        const selected=this.etlPlanId || new URLSearchParams(location.search).get('plan');
+        this.etlPlanId=plans.some(p=>String(p.id)===String(selected)) ? selected : plans[0]?.id || '';
       } catch(e) { this.error=e.message; }
     },
     async etlAction(action) {
@@ -122,6 +123,20 @@ window.EtlWorkspace = {
         this.planForm={name:'',track:'ORACLE_TIBERO',sourceId:'',targetId:'',mappingIds:[],batchSize:1000,note:''};
         this.notice='승인 매핑 버전을 고정한 계획을 저장했습니다.';
         await this.loadEtl();
+      });
+    },
+    deletePlan(plan) {
+      if(this.busy || plan.status==='RUNNING' || !confirm('“'+plan.name+'” 계획을 삭제할까요? 목록에서 제거되며, 계획과 실행 이력은 DB에 보존됩니다. 원본·대상 데이터는 유지됩니다.')) return;
+      return this.etlAction(async()=>{
+        await api('/api/etl/plans/'+plan.id,{method:'DELETE'});
+        if(String(this.etlPlanId)===String(plan.id)) this.etlPlanId='';
+        const url=new URL(location.href);
+        if(url.searchParams.get('plan')===String(plan.id)) {
+          url.searchParams.delete('plan');
+          history.replaceState(null,'',url);
+        }
+        await this.loadEtl();
+        this.notice='이관 계획을 삭제했습니다.';
       });
     },
     prepareOracleDemo() {

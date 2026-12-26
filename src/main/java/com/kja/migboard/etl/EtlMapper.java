@@ -13,6 +13,7 @@ public interface EtlMapper {
         @Param("group") String group,@Param("role") String role,@Param("at") String at);
     List<Map<String,Object>> plans();
     Map<String,Object> plan(@Param("id") long id);
+    int deletePlan(@Param("id") long id,@Param("actor") String actor,@Param("at") String at);
     long insertPlan(@Param("input") EtlService.PlanInput input,@Param("snapshots") String snapshots,
         @Param("actor") String actor,@Param("at") String at);
     int checkPlan(@Param("id") long id,@Param("status") String status,

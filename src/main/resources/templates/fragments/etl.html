@@ -50,7 +50,10 @@
       <div class="etl-form-actions"><span class="muted" v-text="planForm.mappingIds.length+'개 매핑 선택'"></span><button class="btn primary" :disabled="busy || !planForm.mappingIds.length" type="submit">이관 계획 저장</button></div></form>
     </section>
     <section class="panel"><div class="panel-head"><h2>저장된 이관 계획 <span class="count" v-text="plans.length"></span></h2></div><div v-if="!plans.length" class="empty">저장된 계획이 없습니다. SQLite 실습 계획으로 시작할 수 있습니다.</div>
-      <button v-for="p in plans" :key="p.id" class="plan-item" :class="{selected:String(etlPlanId)===String(p.id)}" @click="etlPlanId=p.id"><div class="etl-inline"><strong v-text="p.name"></strong><span class="status" :class="['READY','COMPLETED'].includes(p.status) ? 'approved' : 'draft'" v-text="etlLabels[p.status]"></span></div><p v-text="p.source_name+' → '+p.target_name"></p><small v-text="p.mappings.length+'개 승인 매핑 · 배치 '+p.batch_size+' · '+formatTime(p.created_at)"></small></button>
+      <div v-for="p in plans" :key="p.id" class="etl-plan-row" :class="{selected:String(etlPlanId)===String(p.id)}">
+        <button class="plan-item" :class="{selected:String(etlPlanId)===String(p.id)}" :disabled="busy" @click="etlPlanId=p.id"><div class="etl-inline"><strong v-text="p.name"></strong><span class="status" :class="['READY','COMPLETED'].includes(p.status) ? 'approved' : 'draft'" v-text="etlLabels[p.status]"></span></div><p v-text="p.source_name+' → '+p.target_name"></p><small v-text="p.mappings.length+'개 승인 매핑 · 배치 '+p.batch_size+' · '+formatTime(p.created_at)"></small></button>
+        <button class="btn ghost danger" :disabled="busy || p.status==='RUNNING'" :aria-label="p.name+' 계획 삭제'" :title="p.status==='RUNNING' ? '수행 중인 계획은 삭제할 수 없습니다.' : '이관 계획 삭제'" @click="deletePlan(p)">삭제</button>
+      </div>
     </section>
   </template>
   <section v-if="view!=='etl-connections'" class="panel">
