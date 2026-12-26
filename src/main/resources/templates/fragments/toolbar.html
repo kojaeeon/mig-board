@@ -1,5 +1,5 @@
 <header xmlns:th="http://www.thymeleaf.org" th:fragment="toolbar" class="topbar">
-  <div class="breadcrumb">워크스페이스 <span>/</span> Migration Board</div>
+  <div class="breadcrumb">워크스페이스 <span>/</span> <span v-text="pageTitle"></span></div>
   <div class="account"><span class="role-badge" v-text="roleLabel"></span><span th:text="${username}">business</span>
     <form th:action="@{/logout}" method="post"><button class="btn ghost small" type="submit">로그아웃</button></form>
   </div>

@@ -11,27 +11,44 @@ import org.springframework.web.server.ResponseStatusException;
 public class MappingService {
     private final MappingMapper mapper;
     public MappingService(MappingMapper mapper) { this.mapper=mapper; }
-    public List<Mapping> list() { return mapper.list(); }
+    public List<Mapping> list() {
+        return mapper.list().stream().filter(m -> supportedTrack(m.track())).toList();
+    }
+    private static boolean supportedTrack(String track) {
+        return "ORACLE_TIBERO".equals(track) || "TIBERO_UPGRADE".equals(track);
+    }
     public List<MappingHistory> history(long id) { find(id); return mapper.history(id); }
     public Mapping find(long id) {
         var result=mapper.find(id);
-        if(result==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"매핑이 없습니다.");
+        if(result==null || !supportedTrack(result.track())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"매핑이 없습니다.");
         return result;
     }
     @Transactional
     public Mapping create(MappingInput input,String owner) {
+        return create(input,owner,owner);
+    }
+    @Transactional
+    public Mapping create(MappingInput input,String owner,String actor) {
         mapper.insert(input, owner, now()); long id=mapper.lastId();
-        mapper.audit(id,owner,"CREATE"); return find(id);
+        mapper.audit(id,actor,"CREATE"); return find(id);
     }
     @Transactional
     public Mapping edit(long id,int version,MappingInput input,String owner) {
+        return edit(id,version,input,owner,owner);
+    }
+    @Transactional
+    public Mapping edit(long id,int version,MappingInput input,String owner,String actor) {
         assertChanged(mapper.update(id,version,owner,input,now()));
-        mapper.audit(id,owner,"EDIT"); return find(id);
+        mapper.audit(id,actor,"EDIT"); return find(id);
     }
     @Transactional
     public Mapping submit(long id,int version,String owner) {
+        return submit(id,version,owner,owner);
+    }
+    @Transactional
+    public Mapping submit(long id,int version,String owner,String actor) {
         assertChanged(mapper.submit(id,version,owner,now()));
-        mapper.audit(id,owner,"SUBMIT"); return find(id);
+        mapper.audit(id,actor,"SUBMIT"); return find(id);
     }
     @Transactional
     public Mapping review(long id,int version,String actor,boolean approve,String note) {
@@ -43,7 +60,11 @@ public class MappingService {
     }
     @Transactional
     public int importRows(List<MappingInput> rows,String actor) {
-        for(var row:rows) create(row,actor);
+        return importRows(rows,actor,actor);
+    }
+    @Transactional
+    public int importRows(List<MappingInput> rows,String owner,String actor) {
+        for(var row:rows) create(row,owner,actor);
         return rows.size();
     }
     private static String now(){return Instant.now().toString();}

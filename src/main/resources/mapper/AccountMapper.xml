@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.account.AccountMapper">
+  <sql id="columns">id,username,owner_key,display_name,password_hash,role,enabled,version,created_at,updated_at,deleted_at</sql>
+  <select id="find" resultType="com.kja.migboard.account.AccountRecord">
+    SELECT <include refid="columns"/> FROM app_account WHERE id=#{id}
+  </select>
+  <select id="byUsername" resultType="com.kja.migboard.account.AccountRecord">
+    SELECT <include refid="columns"/> FROM app_account WHERE username=#{username}
+  </select>
+  <select id="businessAccounts" resultType="com.kja.migboard.account.AccountRecord">
+    SELECT <include refid="columns"/> FROM app_account WHERE role='BUSINESS' AND deleted_at IS NULL ORDER BY id
+  </select>
+  <select id="legacyAccounts" resultType="com.kja.migboard.account.AccountRecord">
+    SELECT <include refid="columns"/> FROM app_account WHERE role IN ('DA','ETL')
+  </select>
+  <update id="retireLegacy">
+    UPDATE app_account SET role='ADMIN',enabled=0,deleted_at=COALESCE(deleted_at,#{at}),updated_at=#{at},version=version+1
+    WHERE id=#{id} AND role IN ('DA','ETL')
+  </update>
+  <select id="reserved" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM account_username WHERE username=#{username}
+      UNION ALL SELECT 1 FROM mapping WHERE owner=#{username}
+      UNION ALL SELECT 1 FROM mapping_history WHERE actor=#{username} OR owner=#{username})
+  </select>
+  <select id="usernameReserved" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM account_username WHERE username=#{username})
+  </select>
+  <select id="insert" resultType="long" affectData="true" flushCache="true">
+    INSERT INTO app_account(username,owner_key,display_name,password_hash,role,created_at,updated_at)
+    VALUES(#{username},#{username},#{displayName},#{hash},#{role},#{at},#{at}) RETURNING id
+  </select>
+  <insert id="reserve">INSERT INTO account_username(username,account_id) VALUES(#{username},#{id})</insert>
+  <update id="update">
+    UPDATE app_account SET username=#{input.username},display_name=#{input.displayName},enabled=#{input.enabled},
+      <if test="hash != null">password_hash=#{hash},</if>
+      version=version+1,updated_at=#{at}
+    WHERE id=#{id} AND version=#{input.version} AND role='BUSINESS' AND deleted_at IS NULL
+  </update>
+  <update id="delete">
+    UPDATE app_account SET enabled=0,deleted_at=#{at},updated_at=#{at},version=version+1
+    WHERE id=#{id} AND version=#{version} AND role='BUSINESS' AND deleted_at IS NULL
+  </update>
+  <insert id="audit">
+    INSERT INTO account_audit(account_id,action,actor,detail,changed_at) VALUES(#{id},#{action},#{actor},#{detail},#{at})
+  </insert>
+  <select id="history" resultType="map">
+    SELECT id,account_id,action,actor,detail,changed_at FROM account_audit WHERE account_id=#{id} ORDER BY id DESC
+  </select>
+  <update id="enforceInsertRoles">
+    CREATE TRIGGER IF NOT EXISTS app_account_role_insert
+    BEFORE INSERT ON app_account WHEN NEW.role NOT IN ('ADMIN','BUSINESS')
+    BEGIN SELECT RAISE(ABORT,'Unsupported account role'); END
+  </update>
+  <update id="enforceUpdateRoles">
+    CREATE TRIGGER IF NOT EXISTS app_account_role_update
+    BEFORE UPDATE OF role ON app_account WHEN NEW.role NOT IN ('ADMIN','BUSINESS')
+    BEGIN SELECT RAISE(ABORT,'Unsupported account role'); END
+  </update>
+</mapper>

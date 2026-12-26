@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.etl.EtlMapper">
+  <select id="connections" resultType="map">
+    SELECT * FROM etl_connection ORDER BY id DESC
+  </select>
+  <select id="connection" resultType="map">
+    SELECT * FROM etl_connection WHERE id=#{id}
+  </select>
+  <select id="insertConnection" resultType="long" affectData="true" flushCache="true">
+    INSERT INTO etl_connection(name,protocol,db_type,endpoint,driver,username,credential_ref,demo_group,demo_role,created_at)
+    VALUES(#{input.name},#{input.protocol},#{input.dbType},#{input.endpoint},#{input.driver},#{input.username},#{input.credentialRef},#{group},#{role},#{at})
+    RETURNING id
+  </select>
+  <select id="plans" resultType="map">
+    SELECT p.*, s.name source_name, t.name target_name
+    FROM etl_plan p
+    JOIN etl_connection s ON s.id=p.source_id
+    JOIN etl_connection t ON t.id=p.target_id
+    ORDER BY p.id DESC
+  </select>
+  <select id="plan" resultType="map">
+    SELECT * FROM etl_plan WHERE id=#{id}
+  </select>
+  <select id="insertPlan" resultType="long" affectData="true" flushCache="true">
+    INSERT INTO etl_plan(name,track,source_id,target_id,mappings_json,batch_size,note,created_by,created_at)
+    VALUES(#{input.name},#{input.track},#{input.sourceId},#{input.targetId},#{snapshots},#{input.batchSize},#{input.note},#{actor},#{at})
+    RETURNING id
+  </select>
+  <update id="checkPlan">
+    UPDATE etl_plan SET status=#{status},checked_at=#{at},check_message=#{message} WHERE id=#{id}
+  </update>
+  <update id="startPlan">
+    UPDATE etl_plan SET status='RUNNING' WHERE id=#{id} AND status='READY'
+  </update>
+  <update id="finishPlan">
+    UPDATE etl_plan SET status=#{status} WHERE id=#{id}
+  </update>
+  <select id="runs" resultType="map">
+    SELECT * FROM etl_run ORDER BY id DESC
+  </select>
+  <select id="run" resultType="map">
+    SELECT * FROM etl_run WHERE id=#{id}
+  </select>
+  <select id="latestCompletedRun" resultType="map">
+    SELECT * FROM etl_run WHERE plan_id=#{planId} AND status IN ('COMPLETED','VERIFIED','MISMATCH')
+    ORDER BY id DESC LIMIT 1
+  </select>
+  <select id="insertRun" resultType="long" affectData="true" flushCache="true">
+    INSERT INTO etl_run(plan_id,status,started_at) VALUES(#{planId},'RUNNING',#{at}) RETURNING id
+  </select>
+  <update id="finishRun">
+    UPDATE etl_run SET status=#{status},finished_at=#{at},copied=#{copied},message=#{message} WHERE id=#{id}
+  </update>
+  <update id="validateRun">
+    UPDATE etl_run SET status=#{status},source_count=#{sourceCount},target_count=#{targetCount},
+      mismatch_count=#{mismatchCount},message=#{message} WHERE id=#{id}
+  </update>
+</mapper>

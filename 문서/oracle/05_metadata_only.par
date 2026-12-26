@@ -1,0 +1,6 @@
+# Requires an existing, authorized Oracle DIRECTORY named MIG_META_DIR.
+FULL=YES
+CONTENT=METADATA_ONLY
+DIRECTORY=MIG_META_DIR
+DUMPFILE=oracle_metadata_%U.dmp
+LOGFILE=oracle_metadata.log

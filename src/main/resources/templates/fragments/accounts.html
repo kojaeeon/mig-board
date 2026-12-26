@@ -1,0 +1,20 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="accounts" v-if="isAdminPage">
+  <div class="demo-banner"><div><strong>업무 담당자 계정 관리</strong><p>아이디·이름·사용 상태·비밀번호를 관리합니다. 변경 시 해당 계정의 기존 로그인은 만료됩니다.</p></div><button class="btn primary" @click="newAccount" :disabled="busy">＋ 담당자 등록</button></div>
+  <div class="account-layout">
+    <section class="panel"><div class="panel-head"><h2>업무 담당자 <span class="count" v-text="accounts.length"></span></h2><button class="btn ghost" @click="loadAccounts">새로고침</button></div>
+      <div class="filters"><label class="search">담당자 검색<input v-model.trim="accountQuery" placeholder="아이디 또는 이름"></label></div>
+      <div v-if="!filteredAccounts.length" class="empty">조건에 해당하는 업무 담당자가 없습니다.</div>
+      <button v-for="a in filteredAccounts" :key="a.id" class="plan-item" :class="{selected:accountForm.id===a.id}" @click="selectAccount(a)" :disabled="busy"><div class="etl-inline"><strong v-text="a.username"></strong><span class="status" :class="a.enabled?'approved':'draft'" v-text="a.enabled?'사용 중':'사용 중지'"></span></div><p v-text="a.displayName"></p></button>
+    </section>
+    <section class="panel"><div class="panel-head"><h2 v-text="accountForm.id?'계정 수정':'새 업무 담당자'"></h2><span class="muted" v-if="accountForm.id" v-text="'계정 #'+accountForm.id"></span></div>
+      <form class="etl-form" @submit.prevent="saveAccount"><div class="etl-form-grid">
+        <label>업무 담당자 아이디<input v-model.trim="accountForm.username" required minlength="3" maxlength="50" pattern="[a-z][a-z0-9_.-]{2,49}" autocomplete="off" placeholder="예: business01"><small>영문 소문자로 시작, 3~50자 · 영문 소문자·숫자·_.-</small></label>
+        <label>담당자 이름<input v-model.trim="accountForm.displayName" required maxlength="100" placeholder="담당자 이름"></label>
+        <label><span v-text="accountForm.id?'새 비밀번호':'비밀번호'"></span><input v-model="accountForm.password" type="password" :required="!accountForm.id" minlength="8" maxlength="72" autocomplete="new-password"><small v-text="accountForm.id?'변경할 때만 입력하세요. 8자 이상, UTF-8 72바이트 이내.':'8자 이상, UTF-8 72바이트 이내.'"></small></label>
+        <label>비밀번호 확인<input v-model="accountForm.confirmPassword" type="password" :required="!accountForm.id || !!accountForm.password" minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <label>사용 상태<select v-model="accountForm.enabled"><option :value="true">사용 중</option><option :value="false">사용 중지</option></select></label>
+      </div><p class="profile-help">아이디를 바꿔도 작성한 매핑의 소유권은 유지됩니다. 이전 아이디와 삭제된 아이디는 재사용하지 않습니다.</p><div class="etl-form-actions"><button v-if="accountForm.id" class="btn ghost danger" :disabled="busy" type="button" @click="deleteAccount">계정 삭제</button><button class="btn primary" :disabled="busy" type="submit" v-text="accountForm.id?'계정 정보 저장':'업무 담당자 등록'"></button></div></form>
+      <div v-if="accountForm.id" class="history"><h3>계정 변경 이력</h3><div v-for="h in accountHistory" :key="h.id" class="history-row"><b v-text="{CREATE:'등록',UPDATE:'수정',DELETE:'삭제',BOOTSTRAP:'초기 생성'}[h.action] || h.action"></b><span v-text="h.actor"></span><time v-text="formatTime(h.changed_at)"></time><span v-text="h.detail"></span></div></div>
+    </section>
+  </div>
+</div>

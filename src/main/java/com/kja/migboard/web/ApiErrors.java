@@ -5,7 +5,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes={MappingController.class,ExcelController.class})
+@RestControllerAdvice(assignableTypes={MappingController.class,ExcelController.class,EtlController.class,AccountController.class})
 public class ApiErrors {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Map<String,String>> known(ResponseStatusException error) {

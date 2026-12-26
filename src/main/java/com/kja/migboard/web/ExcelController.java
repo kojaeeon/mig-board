@@ -30,9 +30,21 @@ public class ExcelController {
     public ResponseEntity<byte[]> approved() throws IOException {
         return download("approved-mappings.xlsx",service.list().stream().filter(m->m.status().equals("APPROVED")).toList(),true);
     }
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam(defaultValue="") String track,
+            @RequestParam(defaultValue="") String status,@RequestParam(defaultValue="") String query) throws IOException {
+        String search=query.strip().toLowerCase(java.util.Locale.ROOT);
+        var rows=service.list().stream()
+            .filter(m->track.isBlank() || m.track().equals(track))
+            .filter(m->status.isBlank() || m.status().equals(status))
+            .filter(m->search.isEmpty() || String.join(" ",m.businessName(),m.sourceTable(),m.sourceColumn(),
+                m.targetTable(),m.targetColumn(),m.transformRule()).toLowerCase(java.util.Locale.ROOT).contains(search))
+            .toList();
+        return download("mappings.xlsx",rows,true);
+    }
     @PostMapping("/import")
     public java.util.Map<String,Integer> upload(@RequestParam("file") MultipartFile file,Authentication auth) {
-        MappingController.require(auth,"BUSINESS");
+        MappingController.require(auth,"BUSINESS","ADMIN");
         if(file.isEmpty()||file.getSize()>3*1024*1024) throw bad("3MB 이하 XLSX 파일을 선택하세요.");
         List<MappingInput> rows=new ArrayList<>();
         try(var wb=new XSSFWorkbook(file.getInputStream())) {
@@ -53,7 +65,7 @@ public class ExcelController {
         } catch(ResponseStatusException e){throw e;}
           catch(Exception e){throw bad("정상 XLSX 템플릿 파일을 확인하세요.");}
         if(rows.isEmpty()) throw bad("등록할 행이 없습니다.");
-        return java.util.Map.of("imported",service.importRows(rows,auth.getName()));
+        return java.util.Map.of("imported",service.importRows(rows,MappingController.ownerKey(auth),auth.getName()));
     }
     private static String read(Row row,int i) {
         if(row==null) return "";

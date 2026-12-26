@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.etl.DemoDataMapper">
+  <update id="createSource">
+    CREATE TABLE DEMO_ACCOUNT_SOURCE(ACCT_NO TEXT PRIMARY KEY NOT NULL)
+  </update>
+  <update id="createTarget">
+    CREATE TABLE DEMO_ACCOUNT_TARGET(ACCT_NO TEXT PRIMARY KEY NOT NULL)
+  </update>
+  <update id="queryOnly">PRAGMA query_only=ON</update>
+  <select id="sourceValues" resultType="string" useCache="false">
+    SELECT ACCT_NO FROM DEMO_ACCOUNT_SOURCE ORDER BY ACCT_NO
+  </select>
+  <select id="targetValues" resultType="string" useCache="false">
+    SELECT ACCT_NO FROM DEMO_ACCOUNT_TARGET ORDER BY ACCT_NO
+  </select>
+  <insert id="insertSource">
+    INSERT INTO DEMO_ACCOUNT_SOURCE(ACCT_NO) VALUES(#{account})
+  </insert>
+  <insert id="insertTarget">
+    INSERT INTO DEMO_ACCOUNT_TARGET(ACCT_NO) VALUES(#{account})
+  </insert>
+</mapper>

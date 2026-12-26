@@ -8,3 +8,5 @@ data/
 .env
 application-local.yml
 .DS_Store
+문서/output/
+문서/**/__pycache__/

@@ -9,7 +9,6 @@ window.MappingGrid = {
         {
           ORACLE_TIBERO: "Oracle → TB",
           TIBERO_UPGRADE: "TB 6 → 7",
-          INHOUSE: "내재화",
         }[track] || track
       );
     },

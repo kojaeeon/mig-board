@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.etl.OracleSandboxMapper">
+  <update id="readOnly">SET TRANSACTION READ ONLY</update>
+  <update id="lockTarget">LOCK TABLE MIG_ACCOUNT IN EXCLUSIVE MODE NOWAIT</update>
+  <select id="count" resultType="int">SELECT COUNT(*) FROM MIG_ACCOUNT</select>
+  <select id="accounts" resultType="com.kja.migboard.etl.OracleSandbox$Account">
+    SELECT ACCT_NO acctNo,CUSTOMER_NAME customerName,
+      TO_CHAR(BALANCE,'FM999999999990.00','NLS_NUMERIC_CHARACTERS=''.,''') balance,
+      TO_CHAR(OPENED_AT,'YYYY-MM-DD HH24:MI:SS') openedAt,NOTE note
+    FROM MIG_ACCOUNT ORDER BY ACCT_NO FETCH FIRST 501 ROWS ONLY
+  </select>
+  <insert id="insert">
+    INSERT INTO MIG_ACCOUNT(ACCT_NO,CUSTOMER_NAME,BALANCE,OPENED_AT,NOTE)
+    VALUES(#{acctNo},#{customerName},TO_NUMBER(#{balance},'FM999999999990.00','NLS_NUMERIC_CHARACTERS=''.,'''),
+      TO_DATE(#{openedAt},'YYYY-MM-DD HH24:MI:SS'),#{note,jdbcType=VARCHAR})
+  </insert>
+</mapper>

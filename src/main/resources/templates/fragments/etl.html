@@ -1,0 +1,88 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="etl" v-if="isEtl" class="etl-workspace">
+  <nav class="etl-steps" aria-label="이관 단계">
+    <button :class="{active:view==='etl-plans'}" @click="goEtl('plans')"><b>01</b> 이관 계획</button>
+    <button :class="{active:view==='etl-validation'}" @click="goEtl('validation')"><b>02</b> 이관 검증</button>
+    <button :class="{active:view==='etl-execution'}" @click="goEtl('execution')"><b>03</b> 이관 수행</button>
+  </nav>
+  <div v-if="view==='etl-plans' || view==='etl-connections'" class="demo-banner">
+    <div><strong>SQLite 모의 이관 실습</strong><p>독립된 원본·대상 DB와 합성 계좌번호 12건으로 전체 과정을 테스트하세요.</p></div>
+    <button class="btn primary" :disabled="busy" @click="prepareDemo">SQLite 실습 계획 만들기</button>
+  </div>
+  <div v-if="view==='etl-plans' || view==='etl-connections'" class="demo-banner">
+    <div><strong>Oracle Free 스키마 이관 실습</strong><p>MIG_SOURCE → MIG_TARGET · 계좌번호·이름·금액·날짜·NULL 값을 복사하고 건수·값·체크섬을 검증합니다.</p><small v-if="!oracleEnabled">Oracle Free 설치 후 실습 시작 스크립트로 서버를 실행하세요.</small></div>
+    <button class="btn primary" :disabled="busy || !oracleEnabled" @click="prepareOracleDemo">Oracle Free 실습 계획 만들기</button>
+  </div>
+  <template v-if="view==='etl-connections'">
+    <section class="panel">
+      <div class="panel-head"><div><h2>연결 프로필 작성</h2><p>DB 종류를 고르면 기본 포트와 드라이버를 채웁니다. 접속 정보를 입력하고 여러 이관 계획에서 재사용하세요.</p></div></div>
+      <div class="profile-presets"><button v-for="p in connectionPresets" :key="p.dbType" :class="{active:connectionForm.dbType===p.dbType &amp;&amp; connectionForm.protocol==='JDBC'}" @click="applyConnectionPreset(p.dbType,'JDBC')"><strong v-text="p.label"></strong><small v-text="p.port ? 'JDBC · 기본 포트 '+p.port : 'JDBC · 로컬 파일'"></small></button></div>
+      <form class="etl-form" @submit.prevent="saveConnection"><div class="etl-form-grid">
+        <label>프로필 이름<input ref="connectionName" v-model.trim="connectionForm.name" required maxlength="100" placeholder="예: 개발 Tibero 원본"></label>
+        <label>연결 방식<select v-model="connectionForm.protocol" @change="applyConnectionPreset(connectionForm.dbType)"><option>JDBC</option><option>ODBC</option></select></label>
+        <label>DB 종류<select v-model="connectionForm.dbType" @change="applyConnectionPreset(connectionForm.dbType)"><option v-for="p in connectionPresets" :value="p.dbType" v-text="p.label"></option></select></label>
+        <label v-if="connectionForm.protocol==='JDBC'">입력 방식<select v-model="connectionForm.inputMode"><option value="simple">기본 접속 정보</option><option value="advanced">JDBC URL 직접 입력</option></select></label>
+        <template v-if="connectionForm.protocol==='JDBC' &amp;&amp; connectionForm.inputMode==='simple'">
+          <template v-if="connectionForm.dbType!=='SQLITE'"><label>호스트<input v-model.trim="connectionForm.host" maxlength="253" required placeholder="예: db.example.internal"></label><label>포트<input type="number" v-model.number="connectionForm.port" required min="1" max="65535"></label>
+          <label v-if="connectionForm.dbType==='ORACLE'">Oracle 접속 기준<select v-model="connectionForm.oracleMode"><option value="SERVICE">서비스명</option><option value="SID">SID</option></select></label></template>
+          <label><span v-text="connectionForm.dbType==='SQLITE' ? 'SQLite 파일 경로' : connectionForm.dbType==='ORACLE' &amp;&amp; connectionForm.oracleMode==='SERVICE' ? '서비스명' : 'DB명 / SID'"></span><input v-model.trim="connectionForm.database" required maxlength="400" :placeholder="connectionForm.dbType==='SQLITE' ? '예: ./data/sample.sqlite' : connectionForm.dbType==='ORACLE' ? '예: ORCLPDB1' : '예: tibero'"></label>
+        </template>
+        <template v-else-if="connectionForm.protocol==='JDBC'"><label class="wide">JDBC URL<input v-model.trim="connectionForm.endpoint" required maxlength="500" placeholder="jdbc:..."></label><label>드라이버 클래스<input v-model.trim="connectionForm.driver" required maxlength="200"></label></template>
+        <label v-else class="wide">ODBC DSN<input v-model.trim="connectionForm.endpoint" required maxlength="500" placeholder="예: TIBERO_DEV"><small>운영체제에 등록된 DSN 이름을 입력하세요.</small></label>
+        <label>사용자 이름<input v-model.trim="connectionForm.username" maxlength="100" autocomplete="off"></label>
+        <label>암호 환경 변수명<input v-model.trim="connectionForm.credentialRef" maxlength="100" pattern="[A-Z0-9_]*" placeholder="예: MIG_SOURCE_PASSWORD" autocomplete="off"><small>암호 값 대신 환경 변수 이름을 저장합니다.</small></label>
+      </div><div class="profile-preview"><strong v-text="connectionForm.protocol==='JDBC' ? '생성된 JDBC URL' : 'ODBC DSN'"></strong><code v-text="connectionPreview || '접속 정보를 입력하면 연결 정보를 표시합니다.'"></code><small v-if="connectionForm.protocol==='JDBC'" v-text="'드라이버: '+connectionForm.driver"></small></div><p class="profile-help">프로필은 연결 설정으로 저장됩니다. 실제 수행은 앱에서 준비한 SQLite 및 로컬 Oracle Free 실습 계획을 사용합니다.</p><div class="etl-form-actions"><button class="btn ghost" type="button" :disabled="busy" @click="connectionForm=emptyProfile()">입력 초기화</button><button class="btn primary" :disabled="busy" type="submit">연결 프로필 저장</button></div></form>
+    </section>
+    <section class="panel"><div class="panel-head"><h2>등록된 연결 <span class="count" v-text="connections.length"></span></h2></div>
+      <div v-if="!connections.length" class="empty">연결을 등록하거나 SQLite 실습 계획을 만드세요.</div>
+      <div v-for="c in connections" :key="c.id" class="connection-item"><div class="etl-inline"><strong v-text="c.name"></strong><span class="status" :class="c.demo_group ? 'approved' : 'draft'" v-text="c.demo_group=== 'oracle-free-local' ? 'Oracle Free 실습' : c.demo_group ? 'SQLite 모의 DB' : '설정 저장 · 미연결'"></span><button class="btn ghost small" :disabled="busy" @click="copyConnection(c)">복사해서 작성</button></div><p v-text="c.protocol+' · '+c.db_type+(c.driver ? ' · '+c.driver : '')"></p><code v-text="c.endpoint"></code></div>
+    </section>
+  </template>
+  <template v-if="view==='etl-plans'">
+    <section class="panel"><div class="panel-head"><div><h2>이관 계획 등록</h2><p>승인된 매핑의 현재 버전을 스냅샷으로 저장합니다.</p></div><button class="btn ghost" @click="goEtl('connections')">DB 연결 설정 →</button></div>
+      <form class="etl-form" @submit.prevent="savePlan"><div class="etl-form-grid">
+        <label>계획 이름<input v-model.trim="planForm.name" maxlength="120" required placeholder="예: 계좌 데이터 1차 리허설"></label>
+        <label>이관 트랙<select v-model="planForm.track" @change="planForm.mappingIds=[]"><option v-for="t in tracks" :value="t.value" v-text="t.label"></option></select></label>
+        <label>원본 연결<select v-model="planForm.sourceId" required><option disabled value="">원본 선택</option><option v-for="c in connections" :value="c.id" v-text="c.name"></option></select></label>
+        <label>대상 연결<select v-model="planForm.targetId" required><option disabled value="">대상 선택</option><option v-for="c in connections" :value="c.id" v-text="c.name"></option></select></label>
+        <label>배치 크기<input type="number" v-model.number="planForm.batchSize" required min="1" max="100000"></label>
+        <label>계획 메모<textarea v-model.trim="planForm.note" maxlength="2000" rows="2"></textarea></label>
+      </div><fieldset class="mapping-choice"><legend>승인 매핑 선택</legend><p v-if="!approvedMappings.length">해당 트랙에 승인된 매핑이 없습니다.</p><label v-for="m in approvedMappings" :key="m.id" class="checkbox-row"><input type="checkbox" :value="m.id" v-model="planForm.mappingIds"><span><b v-text="m.businessName+' · v'+m.version"></b><small v-text="m.sourceTable+'.'+m.sourceColumn+' → '+m.targetTable+'.'+m.targetColumn"></small></span></label></fieldset>
+      <div class="etl-form-actions"><span class="muted" v-text="planForm.mappingIds.length+'개 매핑 선택'"></span><button class="btn primary" :disabled="busy || !planForm.mappingIds.length" type="submit">이관 계획 저장</button></div></form>
+    </section>
+    <section class="panel"><div class="panel-head"><h2>저장된 이관 계획 <span class="count" v-text="plans.length"></span></h2></div><div v-if="!plans.length" class="empty">저장된 계획이 없습니다. SQLite 실습 계획으로 시작할 수 있습니다.</div>
+      <button v-for="p in plans" :key="p.id" class="plan-item" :class="{selected:String(etlPlanId)===String(p.id)}" @click="etlPlanId=p.id"><div class="etl-inline"><strong v-text="p.name"></strong><span class="status" :class="['READY','COMPLETED'].includes(p.status) ? 'approved' : 'draft'" v-text="etlLabels[p.status]"></span></div><p v-text="p.source_name+' → '+p.target_name"></p><small v-text="p.mappings.length+'개 승인 매핑 · 배치 '+p.batch_size+' · '+formatTime(p.created_at)"></small></button>
+    </section>
+  </template>
+  <section v-if="view!=='etl-connections'" class="panel">
+    <div class="panel-head"><div><h2>선택한 이관 계획</h2><p>계획 → 사전 점검 → 수행 → 사후 검증</p></div><label>계획 선택<select v-model="etlPlanId"><option disabled value="">계획 선택</option><option v-for="p in plans" :value="p.id" v-text="p.name"></option></select></label></div>
+    <div v-if="!currentPlan" class="empty">이관 계획 화면에서 계획을 먼저 저장하세요.</div>
+    <div v-else class="etl-form"><div class="etl-inline"><h3 v-text="currentPlan.name"></h3><span class="status submitted" v-text="etlLabels[currentPlan.status]"></span></div><p v-text="currentPlan.source_name+' → '+currentPlan.target_name"></p><p v-if="currentPlan.note" v-text="currentPlan.note"></p>
+      <div class="snapshot-list"><div v-for="m in currentPlan.mappings" :key="m.id"><b v-text="m.businessName+' · 승인 v'+m.version"></b><span class="mono" v-text="m.sourceTable+'.'+m.sourceColumn+' → '+m.targetTable+'.'+m.targetColumn"></span></div></div>
+      <div v-if="view==='etl-plans'" class="etl-form-actions"><button class="btn primary" @click="goEtl('validation')">이관 검증으로 이동 →</button></div>
+      <template v-if="view==='etl-validation'">
+        <div class="validation-block"><h3>사전 점검</h3><p>실습 DB 접속, 원본 데이터, 빈 대상 테이블, 전용 승인 매핑을 확인합니다.</p><p v-if="currentPlan.checked_at" v-text="'최근 점검: '+formatTime(currentPlan.checked_at)"></p><div v-if="currentPlan.check_message" class="notice" v-text="currentPlan.check_message"></div><div class="actions"><button class="btn ghost" :disabled="busy || ['RUNNING','COMPLETED'].includes(currentPlan.status)" @click="checkPlan">사전 점검 실행</button><button class="btn primary" :disabled="currentPlan.status!=='READY'" @click="goEtl('execution')">이관 수행으로 이동 →</button></div></div>
+        <div class="validation-block"><h3>사후 검증</h3><p>원본·대상 건수와 계좌번호 값을 비교합니다. 앞자리 0도 비교에 포함합니다.</p><button class="btn ghost" :disabled="busy || currentPlan.status!=='COMPLETED'" @click="validatePlan">건수·값 비교 검증</button></div>
+      </template>
+      <template v-if="view==='etl-execution'"><div class="validation-block"><h3>실습 이관 수행</h3><p>선택한 실습 계획의 원본 데이터를 대상으로 복사합니다. Oracle Free는 5개 컬럼을, SQLite는 계좌번호를 그대로 복사합니다.</p><div class="actions"><button class="btn primary" :disabled="busy || !canDemoRun" @click="executePlan" v-text="busy ? '처리 중…' : '실습 이관 수행'"></button><button class="btn ghost" @click="goEtl('validation')">검증 화면으로 이동</button></div><p v-if="!canDemoRun &amp;&amp; currentPlan.status!=='COMPLETED'">이관 검증 화면에서 사전 점검을 통과해야 합니다.</p></div></template>
+    </div>
+  </section>
+  <section v-if="view==='etl-validation' &amp;&amp; currentPlan" class="panel comparison-panel">
+    <div class="panel-head"><div><h2>원본·대상 데이터 비교</h2><p>계좌번호(ACCT_NO)를 기준으로 원본·대상 값을 나란히 표시합니다. Oracle 실습은 5개 컬럼 값과 SHA-256 체크섬도 비교합니다.</p></div><button class="btn ghost" :disabled="comparisonLoading || !isDemoComparison" @click="loadComparison">데이터 새로고침</button></div>
+    <div v-if="!isDemoComparison" class="empty">SQLite 또는 Oracle Free 실습 계획을 선택하면 실제 저장된 값을 비교할 수 있습니다.</div>
+    <div v-else-if="comparisonLoading" class="empty" role="status">원본·대상 데이터를 읽고 있습니다.</div>
+    <div v-else-if="comparisonError" class="error" role="alert" v-text="comparisonError"></div>
+    <template v-else-if="comparison">
+      <div class="comparison-summary"><span v-text="'원본 '+comparison.sourceCount+'건'"></span><span v-text="'대상 '+comparison.targetCount+'건'"></span><span class="comparison-match" v-text="'일치 '+comparison.matchedCount+'건'"></span><span v-text="'대상에 없음 '+comparison.sourceOnlyCount+'건'"></span><span v-text="'대상에만 존재 '+comparison.targetOnlyCount+'건'"></span></div>
+      <div v-if="comparison.sourceChecksum" class="profile-preview"><strong v-text="'SHA-256 체크섬 · '+(comparison.sourceChecksum===comparison.targetChecksum ? '일치' : '불일치')"></strong><small>원본</small><code v-text="comparison.sourceChecksum"></code><small>대상</small><code v-text="comparison.targetChecksum"></code><span v-text="'같은 계좌번호의 값 불일치 '+comparison.differentCount+'건'"></span></div>
+      <div class="filters comparison-filters"><label class="search">계좌번호 검색<input v-model="comparisonQuery" placeholder="예: 0000000001" type="search"></label><label class="checkbox-row"><input v-model="comparisonDifferencesOnly" type="checkbox">차이만 보기</label></div>
+      <div class="grid-scroll comparison-scroll"><table class="comparison-table"><caption class="sr-only">계좌번호별 원본·대상 값 비교</caption><thead><tr><th scope="col" class="source-head">원본 데이터<small>계좌번호 기준</small></th><th scope="col" class="target-head">대상 데이터<small>계좌번호 기준</small></th><th scope="col">비교 결과</th></tr></thead><tbody>
+        <tr v-for="row in comparisonRows" :key="row.key" :class="{'comparison-different':row.status!=='MATCH'}"><td><code v-if="row.sourceValue!==null" v-text="comparisonValue(row.sourceValue)"></code><span v-else class="missing-value">없음</span></td><td><code v-if="row.targetValue!==null" v-text="comparisonValue(row.targetValue)"></code><span v-else class="missing-value">없음</span></td><td><span class="status" :class="row.status==='MATCH' ? 'approved' : 'returned'" v-text="comparisonLabels[row.status]"></span></td></tr>
+        <tr v-if="!comparisonRows.length"><td colspan="3" class="empty" v-text="comparison.rows.length ? '조건에 해당하는 데이터가 없습니다.' : '원본과 대상에 데이터가 없습니다.'"></td></tr>
+      </tbody></table></div>
+      <div class="grid-footer"><span v-text="comparisonRows.length+'건 / '+comparison.rows.length+'개 비교 기준'"></span><span v-text="'조회 시각: '+formatTime(comparison.readAt)"></span></div><p class="comparison-note">현재 실습 DB의 값을 조회한 결과입니다. 앞자리 0을 포함한 문자열을 비교하며, 과거 수행·검증 이력은 아래에서 확인할 수 있습니다.</p>
+    </template>
+  </section>
+  <section v-if="view==='etl-validation' || view==='etl-execution'" class="panel"><div class="panel-head"><h2>수행·검증 이력</h2><button class="btn ghost" @click="loadEtl">새로고침</button></div><div v-if="!planRuns.length" class="empty">아직 수행 이력이 없습니다.</div>
+    <div v-for="r in planRuns" :key="r.id" class="run-item"><div class="etl-inline"><strong v-text="'실행 #'+r.id"></strong><span class="status" :class="r.status==='VERIFIED' ? 'approved' : ['FAILED','MISMATCH'].includes(r.status) ? 'returned' : 'submitted'" v-text="etlLabels[r.status]"></span><time v-text="formatTime(r.started_at)"></time></div><p v-text="r.message"></p><div class="run-metrics"><span v-text="'복사 '+r.copied+'건'"></span><span v-text="'원본 '+(r.source_count ?? '미검증')"></span><span v-text="'대상 '+(r.target_count ?? '미검증')"></span><span v-text="'불일치 '+(r.mismatch_count ?? '미검증')"></span></div></div>
+  </section>
+</div>

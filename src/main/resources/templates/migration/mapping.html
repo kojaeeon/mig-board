@@ -7,30 +7,35 @@
   <link rel="stylesheet" th:href="@{/css/common.css}">
 </head>
 <body>
-<div id="app" v-cloak th:attr="data-role=${role},data-username=${username}">
+<div id="app" v-cloak th:attr="data-role=${role},data-username=${username},data-owner-key=${ownerKey},data-page=${page}">
   <div th:replace="~{fragments/sidebar :: sidebar}"></div>
   <main class="workspace">
     <div th:replace="~{fragments/toolbar :: toolbar}"></div>
     <div class="content">
       <div class="page-heading">
-        <div><div class="eyebrow">DATA MIGRATION / MAPPING</div><h1 v-text="pageTitle"></h1><p>업무 매핑 등록부터 DA 검토, 승인본 전달까지 한 곳에서 관리합니다.</p></div>
+        <div><div class="eyebrow" v-text="isAdminPage ? 'WORKSPACE / ACCOUNT MANAGEMENT' : isEtl ? 'DATA MIGRATION / ETL' : view==='dashboard' ? 'DATA MIGRATION / OVERVIEW' : 'DATA MIGRATION / MAPPING'"></div><h1 v-text="pageTitle"></h1><p v-if="isAdminPage">업무 담당자의 로그인 계정과 사용 상태를 관리합니다.</p><p v-else-if="isEtl" v-text="etlDescription"></p><p v-else-if="view==='dashboard'">이관 트랙별 진행 현황과 다음 검토 업무를 확인하세요.</p><p v-else>매핑을 검색하고 상세 정의와 검토 이력을 관리하세요.</p></div>
+        <a v-if="view==='dashboard'" class="btn primary" href="/mappings">매핑 관리로 이동 →</a>
         <button v-if="role==='BUSINESS' && view==='all'" class="btn primary" @click="newMapping">＋ 매핑 등록</button>
         <a v-if="view==='approved'" class="btn primary" href="/api/xlsx/approved">승인본 Excel ↓</a>
       </div>
-      <div class="cards">
+      <div v-if="view==='dashboard'" class="cards">
         <button class="stat" @click="setStatus('')"><small>전체 매핑</small><strong v-text="rows.length"></strong><span class="muted">등록된 정의</span></button>
         <button class="stat" @click="setStatus('DRAFT')"><small>작성 중</small><strong v-text="count('DRAFT')"></strong><span class="stat-accent draft">초안</span></button>
-        <button class="stat" @click="setStatus('SUBMITTED')"><small>검토 대기</small><strong v-text="count('SUBMITTED')"></strong><span class="stat-accent submitted">DA 검토</span></button>
+        <button class="stat" @click="setStatus('SUBMITTED')"><small>검토 대기</small><strong v-text="count('SUBMITTED')"></strong><span class="stat-accent submitted">관리자 검토</span></button>
         <button class="stat" @click="setStatus('APPROVED')"><small>승인 완료</small><strong v-text="count('APPROVED')"></strong><span class="stat-accent approved">ETL 전달 가능</span></button>
         <button class="stat" @click="setStatus('RETURNED')"><small>반려</small><strong v-text="count('RETURNED')"></strong><span class="stat-accent returned">보완 필요</span></button>
       </div>
+      <div th:replace="~{fragments/dashboard :: dashboard}"></div>
       <div v-if="notice" class="notice" role="status" v-text="notice"></div>
       <div v-if="error&&!editing" class="error" role="alert" v-text="error"></div>
-      <section class="panel grid-panel">
+      <div th:replace="~{fragments/etl :: etl}"></div>
+      <div th:replace="~{fragments/accounts :: accounts}"></div>
+      <section v-if="view!=='dashboard' && !isEtl && !isAdminPage" class="panel grid-panel">
         <div class="panel-head">
           <div><h2>매핑 목록 <span class="count" v-text="filtered.length"></span></h2><p v-if="view==='approved'">승인된 버전만 표시됩니다.</p><p v-else-if="view==='history'">행을 선택해 변경 이력을 조회하세요.</p></div>
           <div class="actions">
-            <template v-if="role==='BUSINESS'&&view==='all'"><a class="btn ghost" href="/api/xlsx/template">Excel 양식</a><button class="btn ghost" @click="$refs.upload.click()" :disabled="busy">Excel 등록</button><input type="file" ref="upload" accept=".xlsx" hidden @change="upload"></template>
+            <template v-if="['BUSINESS','ADMIN'].includes(role)&&view==='all'"><a class="btn ghost" href="/api/xlsx/template">엑셀 양식 ↓</a><button class="btn ghost" @click="$refs.upload.click()" :disabled="busy">엑셀 업로드</button><input type="file" ref="upload" accept=".xlsx" hidden @change="upload"></template>
+            <a class="btn ghost" :href="excelDownloadUrl">현재 목록 엑셀 ↓</a>
             <button class="btn ghost" @click="load">↻ 새로고침</button>
           </div>
         </div>
@@ -43,7 +48,7 @@
         <mapping-grid :rows="filtered" :selected-id="selected?.id" @select="select"></mapping-grid>
         <div class="grid-footer"><span v-text="filtered.length+'건 / '+rows.length+'건'"></span><span>원본 및 대상 운영 DB에는 연결하지 않습니다.</span></div>
       </section>
-      <section v-if="selected" class="panel detail-panel">
+      <section v-if="view!=='dashboard' && !isEtl && !isAdminPage && selected" class="panel detail-panel">
         <div class="panel-head"><div><h2 v-text="selected.businessName"></h2><p><span v-text="'M-'+String(selected.id).padStart(4,'0')+' · v'+selected.version+' · '+selected.owner"></span> <span class="status" :class="selected.status.toLowerCase()" v-text="statuses[selected.status]"></span></p></div>
           <div class="actions">
             <button v-if="canEdit" class="btn ghost" @click="editSelected">수정</button>
@@ -69,6 +74,8 @@
 <script th:replace="~{fragments/mapping-grid :: grid}"></script>
 <script th:src="@{/vendor/vue.global.prod.js}"></script>
 <script th:src="@{/js/components/mapping-grid.js}"></script>
+<script th:src="@{/js/etl.js}"></script>
+<script th:src="@{/js/accounts.js}"></script>
 <script th:src="@{/js/mapping.js}"></script>
 </body>
 </html>

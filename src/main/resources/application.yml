@@ -24,5 +24,9 @@ mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
 mig:
   demo-seed: ${MIGBOARD_DEMO_SEED:true}
+  oracle-sandbox:
+    enabled: ${MIG_ORACLE_SANDBOX_ENABLED:false}
+    url: ${MIG_ORACLE_SANDBOX_URL:jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1}

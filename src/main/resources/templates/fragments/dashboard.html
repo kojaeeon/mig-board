@@ -1,0 +1,23 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="dashboard" v-if="view==='dashboard'" class="dashboard">
+  <section class="panel">
+    <div class="panel-head"><div><h2>트랙별 진행 현황</h2><p>승인된 매핑을 기준으로 진행률을 표시합니다.</p></div></div>
+    <div class="track-overview">
+      <button v-for="t in tracks" :key="t.value" class="track-summary" @click="setTrack(t.value)">
+        <div class="track-summary-heading"><span class="track-dot" :class="t.value"></span><strong v-text="t.label"></strong><span>매핑 보기 →</span></div>
+        <div class="track-total"><strong v-text="rows.filter(r=>r.track===t.value).length"></strong><span>전체 매핑</span></div>
+        <div class="track-progress"><span :style="{width: trackProgress(t.value)+'%'}"></span></div>
+        <div class="track-summary-heading"><span v-text="'승인율 '+trackProgress(t.value)+'%'"></span><span v-text="'검토 대기 '+rows.filter(r=>r.track===t.value && r.status==='SUBMITTED').length+'건'"></span></div>
+      </button>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><div><h2>다음 할 일</h2><p v-text="role==='ADMIN' ? '매핑 검토·승인과 이관 계획·검증·수행을 관리하세요.' : '작성 중이거나 반려된 매핑을 보완해 검토를 요청하세요.'"></p></div></div>
+    <div class="dashboard-tasks">
+      <button v-if="role==='ADMIN'" class="task-link" @click="setView('etl-plans')"><span>이관 계획 · 검증 · 수행</span><strong>워크스페이스 →</strong></button>
+      <button class="task-link" @click="setStatus(role==='ADMIN' ? 'SUBMITTED' : 'DRAFT')"><span v-text="role==='ADMIN' ? '검토 대기 확인' : '작성 중 매핑 확인'"></span><strong v-text="count(role==='ADMIN' ? 'SUBMITTED' : 'DRAFT')+'건 →'"></strong></button>
+      <button v-if="role==='ADMIN'" class="task-link" @click="setView('admin-accounts')"><span>업무 담당자 계정 관리</span><strong>이동 →</strong></button>
+      <button v-if="role==='BUSINESS'" class="task-link" @click="setStatus('RETURNED')"><span>반려 매핑 보완</span><strong v-text="count('RETURNED')+'건 →'"></strong></button>
+      <button class="task-link" @click="setView('approved')"><span>승인본 / ETL 전달</span><strong>이동 →</strong></button>
+    </div>
+  </section>
+</div>

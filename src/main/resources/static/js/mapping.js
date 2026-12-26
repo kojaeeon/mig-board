@@ -35,6 +35,7 @@ async function api(url, options = {}) {
   return response.json();
 }
 Vue.createApp({
+  mixins: [window.EtlWorkspace, window.AccountWorkspace],
   components: { MappingGrid: window.MappingGrid },
   data() {
     return {
@@ -46,7 +47,6 @@ Vue.createApp({
       tracks: [
         { value: "ORACLE_TIBERO", label: "Oracle → Tibero" },
         { value: "TIBERO_UPGRADE", label: "Tibero 버전 전환" },
-        { value: "INHOUSE", label: "솔루션 내재화" },
       ],
       statuses: {
         DRAFT: "작성 중",
@@ -57,7 +57,9 @@ Vue.createApp({
       track: "",
       status: "",
       query: "",
-      view: "all",
+      view: root.dataset.page.startsWith("etl-") || root.dataset.page==='admin-accounts' ? root.dataset.page : root.dataset.page === "dashboard" ? "dashboard" :
+        (["approved", "history"].includes(new URLSearchParams(location.search).get("view"))
+          ? new URLSearchParams(location.search).get("view") : "all"),
       form: emptyForm(),
       editing: false,
       busy: false,
@@ -69,13 +71,19 @@ Vue.createApp({
   computed: {
     roleLabel() {
       return (
-        { BUSINESS: "업무 담당자", DA: "DA 검토자", ETL: "ETL 담당자" }[
+        { ADMIN: "관리자", BUSINESS: "업무 담당자" }[
           this.role
         ] || this.role
       );
     },
     pageTitle() {
       return {
+        "admin-accounts": "업무 담당자 계정 관리",
+        "etl-plans": "이관 계획",
+        "etl-validation": "이관 검증",
+        "etl-execution": "이관 수행",
+        "etl-connections": "DB 연결 설정",
+        dashboard: "이관 대시보드",
         all: "AS-IS / TO-BE 매핑",
         approved: "승인본 / ETL 전달",
         history: "변경 이력 조회",
@@ -103,23 +111,34 @@ Vue.createApp({
               .includes(q)),
       );
     },
+    excelDownloadUrl() {
+      return "/api/xlsx/export?" + new URLSearchParams({
+        track: this.track,
+        status: this.view === "approved" ? "APPROVED" : this.status,
+        query: this.query,
+      }).toString();
+    },
     canEdit() {
       return (
         this.selected &&
-        this.selected.owner === this.username &&
-        this.role === "BUSINESS" &&
+        this.selected.owner === (root.dataset.ownerKey || this.username) &&
+        ["BUSINESS", "ADMIN"].includes(this.role) &&
         ["DRAFT", "RETURNED"].includes(this.selected.status)
       );
     },
     canReview() {
       return (
         this.selected &&
-        this.role === "DA" &&
+        this.role === "ADMIN" &&
         this.selected.status === "SUBMITTED"
       );
     },
   },
   methods: {
+    trackProgress(track) {
+      const rows = this.rows.filter(r => r.track === track);
+      return rows.length ? Math.round(rows.filter(r => r.status === "APPROVED").length / rows.length * 100) : 0;
+    },
     count(s) {
       return this.rows.filter((r) => r.status === s).length;
     },
@@ -153,15 +172,29 @@ Vue.createApp({
       this.query = "";
     },
     setView(view) {
+      if (view==='admin-accounts' || this.isAdminPage || view.startsWith("etl-") || this.isEtl || view === "dashboard" || this.view === "dashboard") {
+        location.href = view==='admin-accounts' ? '/admin/accounts' : view.startsWith("etl-") ? "/etl/" + view.slice(4) : view === "dashboard" ? "/" : "/mappings" +
+          (view === "all" ? "" : "?view=" + view);
+        return;
+      }
       this.view = view;
+      window.history.replaceState(null, "", "/mappings" + (view === "all" ? "" : "?view=" + view));
       this.clearFilters();
       this.selected = null;
     },
     setTrack(track) {
+      if (this.view === "dashboard" || this.isEtl || this.isAdminPage) {
+        location.href = "/mappings?track=" + encodeURIComponent(track);
+        return;
+      }
       this.setView("all");
       this.track = track;
     },
     setStatus(status) {
+      if (this.view === "dashboard" || this.isEtl || this.isAdminPage) {
+        location.href = "/mappings" + (status ? "?status=" + encodeURIComponent(status) : "");
+        return;
+      }
       this.setView("all");
       this.status = status;
     },
@@ -272,6 +305,10 @@ Vue.createApp({
     },
   },
   mounted() {
-    this.load();
+    const params = new URLSearchParams(location.search);
+    if (this.tracks.some(t => t.value === params.get("track"))) this.track = params.get("track");
+    if (Object.hasOwn(this.statuses, params.get("status"))) this.status = params.get("status");
+    if(this.isAdminPage) this.loadAccounts(); else this.load();
+    if (this.isEtl) this.loadEtl();
   },
 }).mount("#app");
