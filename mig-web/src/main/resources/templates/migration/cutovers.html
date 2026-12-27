@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이관 세트 · MIG BOARD</title><link rel="stylesheet" href="/css/common.css"><link rel="stylesheet" href="/css/contracts.css"></head>
+<body><div class="contract-layout"><aside class="contract-sidebar"><h2>MIG BOARD</h2><a href="/">← 대시보드</a><a href="/contracts">MD 설계서</a><a href="/contracts/plans">이관 세트</a><p th:text="${username}"></p></aside><main class="contract-main">
+<header><div class="eyebrow">MIGRATION / CUTOVER</div><h1>승인본 이관 세트</h1><p>정확한 개정본과 실행 순서를 고정합니다. 저장 후 변경하지 않는 실행 계약입니다.</p></header>
+<div class="error" th:if="${error}" th:text="${error}"></div>
+<section class="panel contract-panel"><h2>저장된 세트</h2><table><thead><tr><th>이름</th><th>작성자</th><th>확정 시각</th></tr></thead><tbody><tr th:each="p:${plans}"><td><a th:href="@{/contracts/plans(id=${p.id})}" th:text="${p.name}"></a></td><td th:text="${p.createdBy}"></td><td th:text="${p.createdAt}"></td></tr></tbody></table></section>
+<section class="panel contract-panel" th:if="${plan != null}"><h2 th:text="${plan.name}"></h2><table><thead><tr><th>순서</th><th>대상</th><th>문서 ID</th><th>개정</th><th>해시</th></tr></thead><tbody><tr th:each="d,i:${plan.documents}"><td th:text="${i.count}"></td><td th:text="${tables[i.index]}"></td><td th:text="${d.documentId}"></td><td th:text="${d.version}"></td><td class="hash" th:text="${d.mdSha256}"></td></tr></tbody></table>
+<a class="btn primary" th:href="@{/contracts/plans/{id}/bundle(id=${plan.id})}">서명된 이관 세트 다운로드</a></section>
+<section class="panel contract-panel"><h2>새 세트 확정</h2>
+<table><thead><tr><th>대상</th><th>제목</th><th>승인 개정</th><th>선택</th></tr></thead><tbody><tr th:each="d:${approved}"><td th:text="${d.targetTable}"></td><td th:text="${d.title}"></td><td th:text="${d.version}"></td>
+<td><button type="button" class="btn ghost add-member" th:attr="data-value=${d.documentId+':'+d.version}">순서에 추가</button></td></tr></tbody></table>
+<form method="post" th:action="@{/contracts/plans}"><label>세트명<input name="name" maxlength="120" required placeholder="예: 1차 리허설"></label><label>실행 순서 (위→아래, ID:개정번호)<textarea id="members" name="members" rows="8" required></textarea></label>
+<button class="btn primary">이 순서로 새 세트 고정</button></form>
+</section></main></div><script src="/js/cutovers.js"></script></body></html>

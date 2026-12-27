@@ -1,0 +1,19 @@
+.contract-layout{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+.contract-sidebar{background:#172235;color:white;padding:28px 20px;display:flex;flex-direction:column;gap:14px}
+.contract-sidebar a{color:#e0eaff;text-decoration:none;padding:9px;border-radius:7px;background:#23344c}
+.contract-main{padding:24px;min-width:0;background:#f4f7fb}
+.contract-panel{padding:20px;margin:16px 0;overflow:auto}
+.contract-panel table{width:100%;border-collapse:collapse;font-size:13px}
+.contract-panel td,.contract-panel th{padding:8px;border-bottom:1px solid #d8e1ec;text-align:left;vertical-align:top}
+.contract-panel th{background:#ecf1f8}
+.contract-panel textarea{display:block;width:100%;padding:12px;font-family:monospace;border:1px solid #bdcbdc;margin:8px 0}
+.contract-panel form{margin-top:10px}
+.contract-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.contract-actions{display:flex;gap:10px;margin-top:14px}
+.contract-panel pre,.hash{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:900px){.contract-layout,.contract-columns{grid-template-columns:1fr}.contract-sidebar{display:block}.contract-sidebar a{display:inline-block;margin-right:5px}}
+
+.rule-editor{padding:14px;background:#f5f8fc;margin-top:10px}
+.rule-form{display:grid;grid-template-columns:110px 1fr 1fr 1fr 1.4fr 1fr 1.2fr auto;gap:8px;align-items:end;border-top:1px solid #dce2eb;padding:10px 0}
+.rule-form label{min-width:0;font-size:12px}.rule-form input,.rule-form select,.rule-form textarea{display:block;width:100%;margin:5px 0 0}
+@media(max-width:1100px){.rule-form{grid-template-columns:repeat(2,minmax(0,1fr))}}

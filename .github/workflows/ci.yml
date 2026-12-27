@@ -15,8 +15,12 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B clean verify
+      - run: python3 scripts/test_distribution.py
       - uses: actions/upload-artifact@v4
         with:
-          name: mig-board-jar
-          path: target/mig-board-0.1.0.jar
+          name: mig-board-0.2.0-jars
+          path: |
+            mig-web/target/mig-web-0.2.0.jar
+            mig-batch/target/mig-batch-0.2.0.jar
+            examples/*.md
           if-no-files-found: error

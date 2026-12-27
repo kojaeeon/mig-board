@@ -2,31 +2,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.6</version><relativePath/></parent>
-  <groupId>com.kja</groupId><artifactId>mig-board</artifactId><version>0.1.0</version>
+  <groupId>com.kja</groupId><artifactId>mig-board</artifactId><version>0.2.0</version>
   <name>Mig Board</name>
+  <packaging>pom</packaging>
+  <modules><module>mig-common</module><module>mig-web</module><module>mig-batch</module></modules>
   <properties>
     <java.version>21</java.version>
     <oracle.jdbc.version>23.26.4.0.0</oracle.jdbc.version>
     <tibero.jdbc.version>7.2.6</tibero.jdbc.version>
   </properties>
-  <dependencies>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-thymeleaf</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
-    <dependency><groupId>org.mybatis.spring.boot</groupId><artifactId>mybatis-spring-boot-starter</artifactId><version>3.0.5</version></dependency>
-    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.50.3.0</version></dependency>
-    <dependency>
-      <groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc17</artifactId>
-      <version>${oracle.jdbc.version}</version><scope>runtime</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.tmaxtibero</groupId><artifactId>tbjdbc17</artifactId>
-      <version>${tibero.jdbc.version}</version><scope>runtime</scope>
-    </dependency>
-    <dependency><groupId>org.apache.poi</groupId><artifactId>poi-ooxml</artifactId><version>5.4.1</version></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
-  </dependencies>
-  <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
 </project>

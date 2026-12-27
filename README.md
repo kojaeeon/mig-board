@@ -1,8 +1,20 @@
-# MIG BOARD 0.1.0
+# MIG BOARD 0.2.0
 
-AS-IS → TO-BE 업무 매핑을 관리하는 **로컬 검토용 웹 MVP**.
+AS-IS → TO-BE 업무 매핑을 관리하는 웹과 독립 Spring Batch 실행기. 신규 MD 이관 경로와 기존 로컬 실습 기능을 함께 제공한다.
 Oracle → Tibero, Tibero 버전 전환의 두 트랙을
 하나의 매핑 작업 흐름으로 관리하도록 설계했다. 모든 예시 데이터는 가상이다.
+
+## 제품형 구조 (0.2.0)
+
+```text
+mig-common/  YAML 명세 · 변환 Strategy · 서명 · 검토 문서
+mig-web/     기존 웹 + MD 설계서 등록·검토·승인·개정·서명 증적
+mig-batch/   독립 Java CLI + Spring Batch chunk · JDBC adapter · 재개 · 대사
+examples/    가상 Tibero→Tibero 및 Oracle→Tibero MD
+```
+
+[신규 MD 이관 사용 가이드](문서/MD_이관_배치_가이드.md)를 먼저 읽는다.
+기존 컬럼 매핑과 실습 기능은 아래 호환 안내대로 사용할 수 있다.
 
 ## 실행
 
@@ -10,7 +22,7 @@ Java 21, Maven 3.9+ 필요. 최초 빌드 시 Maven Central 의존성을 설치�
 
 ```bash
 mvn clean verify
-java -jar target/mig-board-0.1.0.jar
+java -jar mig-web/target/mig-web-0.2.0.jar
 ```
 
 브라우저: http://127.0.0.1:8080
@@ -30,7 +42,7 @@ java -jar target/mig-board-0.1.0.jar
 [Tibero tbjdbc17](https://central.sonatype.com/artifact/com.tmaxtibero/tbjdbc17/7.2.6).
 버전은 `pom.xml`의 `oracle.jdbc.version`, `tibero.jdbc.version`으로 고정한다.
 드라이버 클래스 로딩·URL 인식 테스트를 포함한다. 드라이버 포함과 실제 DB 접속·이관 지원은 별개이며,
-현재 외부 DB 접속·적재 기능과 실서버 호환성 검증은 아직 구현하지 않았다.
+기존 웹의 임의 외부 DB 실행은 미지원이다. 별도 mig-batch가 승인 MD의 한 테이블 1:1 JDBC 이관 경로를 제공하며, 실제 Oracle/Tibero 서버 연결 검증은 미수행이다.
 
 대시보드(`/`)에서 전체 현황과 트랙별 진행률을 확인하고,
 매핑 관리(`/mappings`)에서 목록 검색·등록·검토를 수행한다.
@@ -71,7 +83,7 @@ Oracle·Tibero 스키마/전체 데이터사전/DDL/DB 공통 메타 추출 스�
 - 동시 수정은 버전 조건으로 감지하고 충돌 처리
 - 관리자·업무 담당자 Excel 양식 / 일괄 초안 등록(텍스트 셀만, 500행, 3MB) / 현재 필터 목록 및 승인본 Excel 내보내기
 - 관리자 업로드도 본인 소유 초안으로 저장하며 수정 → 검토 요청 → 승인 순서로 처리한다. 현재 목록 다운로드는 트랙·상태·검색어를 반영한다.
-- 데이터 변환 규칙은 문서 텍스트로만 저장하며 실행하지 않음
+- 기존 컬럼 매핑 데이터 변환 규칙은 문서 텍스트로만 저장하며 실행하지 않음. 신규 MD 매핑은 별도 서명 승인본 경로.
 
 ## ETL / SQLite 모의 이관
 
@@ -120,12 +132,12 @@ JDBC URL 기본 형식은 [Oracle 문서](https://docs.oracle.com/en/database/or
 ## 소스 구조
 
 ```text
-src/main/java/com/kja/migboard/
+mig-web/src/main/java/com/kja/migboard/
   config/         보안, 가상 테스트 데이터
   mapping/        도메인·서비스·MyBatis 인터페이스
   etl/            ETL 서비스·연결 프로필·관리/모의 DB MyBatis 인터페이스
   web/            Thymeleaf 진입점 및 REST/Excel
-src/main/resources/
+mig-web/src/main/resources/
   application.yml 로컬 실행 환경
   schema.sql      데모 관리 DB
   mapper/MappingMapper.xml    업무 매핑 SQL
@@ -151,7 +163,7 @@ SQLite 모의 이관과 전용 로컬 Oracle Free 스키마 이관을 수행한�
 ## 폐쇄망 / 운영 도입 전
 
 처음에는 가상의 데이터로만 검토한다. 이 버전은 로컬 실행용이며
-사내 공동사용을 위한 운영 준비가 아직 완료되지 않았다. 실제 사내 도입 전에는
+사내 공동사용을 위한 운영 준비가 아직 완료되지 않았다. 신규 배치도 실서버/대용량/장애 대응 검토가 필수다. 실제 사내 도입 전에는
 승인된 중앙 DB용 스키마/마이그레이션, 조직 계정 및 개별 담당자·프로젝트별 권한,
 HTTPS, 접근/감사 정책, 백업 및 복구, 대용량 검증을 적용해야 한다.
 원본 DB는 조회 전용 계정으로 사용하고 실제 적재는 공식 이관 유틸리티와

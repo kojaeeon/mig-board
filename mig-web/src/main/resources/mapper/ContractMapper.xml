@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.kja.migboard.contract.ContractMapper">
+  <sql id="cols">r.document_id,r.version,r.title,r.track,r.target_table,r.markdown,r.sha256,r.status,r.actor,r.changed_at,r.note,d.owner</sql>
+  <sql id="summary">r.document_id,r.version,r.title,r.track,r.target_table,'' AS markdown,r.sha256,r.status,r.actor,r.changed_at,r.note,d.owner</sql>
+  <select id="list" resultType="com.kja.migboard.contract.ContractRevision">
+    SELECT <include refid="summary"/> FROM md_document d JOIN md_revision r
+    ON r.document_id=d.id AND r.version=d.current_version
+    <if test="owner != null">WHERE d.owner=#{owner}</if>
+    ORDER BY r.changed_at DESC,d.id
+  </select>
+  <select id="current" resultType="com.kja.migboard.contract.ContractRevision">
+    SELECT <include refid="cols"/> FROM md_document d JOIN md_revision r
+    ON r.document_id=d.id AND r.version=d.current_version WHERE d.id=#{id}
+  </select>
+  <select id="revision" resultType="com.kja.migboard.contract.ContractRevision">
+    SELECT <include refid="cols"/> FROM md_document d JOIN md_revision r ON r.document_id=d.id
+    WHERE d.id=#{id} AND r.version=#{version}
+  </select>
+  <select id="history" resultType="com.kja.migboard.contract.ContractRevision">
+    SELECT <include refid="summary"/> FROM md_document d JOIN md_revision r ON r.document_id=d.id
+    WHERE d.id=#{id} ORDER BY r.version DESC
+  </select>
+  <insert id="create">INSERT INTO md_document(id,owner,current_version) VALUES(#{id},#{owner},1)</insert>
+  <update id="advance">UPDATE md_document SET current_version=current_version+1 WHERE id=#{id} AND current_version=#{version}</update>
+  <insert id="append">
+    INSERT INTO md_revision(document_id,version,title,track,target_table,markdown,sha256,status,actor,changed_at,note)
+    VALUES(#{documentId},#{version},#{title},#{track},#{targetTable},#{markdown},#{sha256},#{status},#{actor},#{changedAt},#{note})
+  </insert>
+  <select id="evidence" resultType="com.kja.migboard.contract.EvidenceRow">SELECT attempt,document_id,version,md_sha256,status,lab,source_rows,target_rows,identical_rows,expected_sha256,started_at,finished_at,imported_by,imported_at FROM md_evidence WHERE document_id=#{id} AND version=#{version} ORDER BY finished_at DESC</select>
+  <insert id="insertEvidence">
+    INSERT INTO md_evidence(attempt,document_id,version,md_sha256,status,lab,source_rows,target_rows,identical_rows,expected_sha256,started_at,finished_at,imported_by,imported_at)
+    VALUES(#{attempt},#{documentId},#{version},#{mdSha256},#{status},#{lab},#{sourceRows},#{targetRows},#{identicalRows},#{expectedSha256},#{startedAt},#{finishedAt},#{importedBy},#{importedAt})
+    ON CONFLICT(attempt) DO NOTHING
+  </insert>
+  <select id="approved" resultType="com.kja.migboard.contract.ContractRevision">
+    SELECT <include refid="summary"/> FROM md_document d JOIN md_revision r ON r.document_id=d.id WHERE r.status='APPROVED' ORDER BY r.target_table,r.changed_at DESC
+  </select>
+  <select id="cutovers" resultType="com.kja.migboard.contract.CutoverPlanRow">SELECT id,name,created_by,created_at,refs_json FROM md_cutover_plan ORDER BY created_at DESC</select>
+  <select id="cutover" resultType="com.kja.migboard.contract.CutoverPlanRow">SELECT id,name,created_by,created_at,refs_json FROM md_cutover_plan WHERE id=#{id}</select>
+  <insert id="insertCutover">INSERT INTO md_cutover_plan(id,name,created_by,created_at,refs_json) VALUES(#{id},#{name},#{createdBy},#{createdAt},#{refsJson})</insert>
+</mapper>

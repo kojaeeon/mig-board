@@ -1,0 +1,34 @@
+server:
+  address: 127.0.0.1
+  port: ${MIGBOARD_PORT:8080}
+  error:
+    include-message: never
+spring:
+  application:
+    name: mig-board
+  datasource:
+    url: ${MIGBOARD_DB_URL:jdbc:sqlite:./data/mig-board.sqlite}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1
+      connection-init-sql: PRAGMA busy_timeout=5000
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 4MB
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
+mig:
+  demo-seed: ${MIGBOARD_DEMO_SEED:true}
+  oracle-sandbox:
+    enabled: ${MIG_ORACLE_SANDBOX_ENABLED:false}
+    url: ${MIG_ORACLE_SANDBOX_URL:jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1}
+  approval-private-key: ${MIGBOARD_APPROVAL_PRIVATE_KEY:}
+  evidence-public-key: ${MIGBOARD_EVIDENCE_PUBLIC_KEY:}

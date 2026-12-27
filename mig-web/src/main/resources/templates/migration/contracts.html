@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MD 설계서 · MIG BOARD</title><link rel="stylesheet" th:href="@{/css/common.css}"><link rel="stylesheet" th:href="@{/css/contracts.css}"></head>
+<body>
+<div class="contract-layout">
+<aside class="contract-sidebar">
+  <h2>MIG BOARD</h2><p>MD 설계 워크스페이스</p>
+  <a href="/">← 대시보드</a><a href="/mappings">기존 컬럼 매핑</a><a href="/contracts">MD 설계서</a><a th:if="${admin}" href="/contracts/plans">승인본 이관 세트</a>
+  <a th:if="${admin}" href="/etl/plans">기존 실습 이관</a>
+  <p th:text="${username}"></p><form method="post" th:action="@{/logout}"><button>로그아웃</button></form>
+</aside>
+<main class="contract-main">
+<header><div class="eyebrow">MIGRATION / DOCUMENT CONTRACT</div><h1>테이블 정의 · AS-IS → TO-BE</h1><p>프론트메터 구조를 검증하고 승인된 개정본을 독립 배치에 전달합니다.</p></header>
+<div class="notice" th:if="${notice}" th:text="${notice}"></div>
+<div class="error" role="alert" th:if="${error}" th:text="${error}"></div>
+<section class="panel contract-panel">
+<h2>문서 목록</h2>
+<table><thead><tr><th>제목</th><th>대상 테이블</th><th>트랙</th><th>개정</th><th>상태</th></tr></thead>
+<tbody><tr th:each="d:${documents}"><td><a th:href="@{/contracts(id=${d.documentId})}" th:text="${d.title}"></a></td><td th:text="${d.targetTable}"></td><td th:text="${d.track}"></td><td th:text="${d.version}"></td><td th:text="${d.status}"></td></tr></tbody></table>
+<p th:if="${#lists.isEmpty(documents)}">등록된 설계서가 없습니다.</p>
+</section>
+<section class="panel contract-panel" th:unless="${admin}">
+<h2>새 MD 등록</h2>
+<form method="post" th:action="@{/contracts}" enctype="multipart/form-data">
+<label>UTF-8 MD 파일 <input type="file" name="file" accept=".md,text/markdown"></label>
+<label>또는 MD 편집<textarea name="markdown" rows="5" maxlength="262144" placeholder="---&#10;format_version: &quot;1.0&quot;&#10;..."></textarea></label>
+<button class="btn primary" type="submit">구조 검사 및 초안 등록</button></form>
+</section>
+<div th:if="${doc != null}">
+<section class="panel contract-panel">
+<h2 th:text="${doc.title + ' · v' + doc.version + ' · ' + doc.status}"></h2>
+<p class="hash" th:text="${'SHA-256: ' + doc.sha256}"></p>
+<p th:if="${doc.note != ''}" th:text="${doc.note}"></p>
+<div class="contract-columns">
+<div th:each="t:${tables}">
+<h3 th:text="${t.engine + ' · ' + t.qualified()}"></h3>
+<table><thead><tr><th>물리명</th><th>타입</th><th>NULL</th><th>PK</th></tr></thead>
+<tbody><tr th:each="c:${t.columns}"><td th:text="${c.name}"></td><td th:text="${c.type.sql()}"></td><td th:text="${c.nullable?'Y':'N'}"></td><td th:text="${t.pk.contains(c.name)?'Y':'-'}"></td></tr></tbody></table>
+</div></div>
+<h3>구조화된 매핑 규칙</h3>
+<table><thead><tr><th>ID</th><th>AS-IS</th><th>TO-BE</th><th>방식</th><th>NULL</th><th>매핑값 / 파라미터</th><th>설명</th></tr></thead>
+<tbody><tr th:each="r:${spec.rules}"><td th:text="${r.id}"></td><td th:text="${r.source}"></td><td th:text="${r.target}"></td><td th:text="${r.op}"></td><td th:text="${r.nullPolicy}"></td><td th:text="${r.parameter != null?r.parameter:r.values}"></td><td th:text="${r.note}"></td></tr></tbody></table>
+<details th:if="${current and own and (doc.status == 'DRAFT' or doc.status == 'RETURNED')}" class="rule-editor">
+<summary>매핑 규칙 편집 (그리드)</summary>
+<p>원본/대상 정의 및 제외 컬럼, 기준 파라미터는 원문에서 수정합니다. 규칙 변경 시 전체 YAML을 다시 검증합니다.</p>
+<form th:each="r:${spec.rules}" method="post" th:action="@{/contracts/{id}/rule(id=${doc.documentId})}">
+<input type="hidden" name="version" th:value="${doc.version}"><input type="hidden" name="target" th:value="${r.target}">
+<div class="rule-form">
+<strong th:text="${r.target}"></strong>
+<label>원본<select name="source"><option value="">-</option><option th:each="c:${spec.source.columns}" th:value="${c.name}" th:text="${c.name}" th:selected="${c.name == r.source}"></option></select></label>
+<label>변환<select name="operation"><option th:each="o:${#strings.arraySplit('COPY,CAST,CODE_MAP,PARAMETER',',')}" th:value="${o}" th:text="${o}" th:selected="${o == r.op.name()}"></option></select></label>
+<label>NULL<select name="nullPolicy"><option th:each="n:${#strings.arraySplit('REJECT,PRESERVE',',')}" th:value="${n}" th:text="${n}" th:selected="${n == r.nullPolicy.name()}"></option></select></label>
+<label>코드 매핑 (원본=대상)<textarea name="codeLines" rows="2" th:text="${codeTexts.get(r.target)}"></textarea></label>
+<label>파라미터<input name="parameter" th:value="${r.parameter}"></label>
+<label>설명<input name="note" maxlength="2000" th:value="${r.note}"></label>
+<button class="btn ghost" type="submit">규칙 저장</button>
+</div></form></details>
+<div class="contract-actions">
+<a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/md(id=${doc.documentId},v=${doc.version})}">원본 MD 다운로드</a>
+<a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/review(id=${doc.documentId},v=${doc.version})}">자동 생성 검토 MD 다운로드</a>
+<a class="btn primary" th:if="${admin and doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/bundle(id=${doc.documentId},v=${doc.version})}">서명 승인본 다운로드</a>
+</div>
+</section>
+<section class="panel contract-panel" th:if="${current and own and (doc.status == 'DRAFT' or doc.status == 'RETURNED')}">
+<h3>MD 원문 편집</h3><form method="post" th:action="@{/contracts/{id}/transition(id=${doc.documentId})}">
+<input type="hidden" name="version" th:value="${doc.version}"><textarea name="markdown" rows="18" maxlength="262144" th:text="${doc.markdown}"></textarea>
+<button class="btn primary" name="action" value="edit">내용 검사 및 저장</button></form>
+<form method="post" th:action="@{/contracts/{id}/transition(id=${doc.documentId})}"><input type="hidden" name="version" th:value="${doc.version}"><button class="btn primary" name="action" value="submit">검토 요청</button></form>
+</section>
+<section class="panel contract-panel" th:if="${current and admin and !own and doc.status == 'SUBMITTED'}">
+<h3>관리자 검토</h3><p>원본 MD와 파라미터 값, 제외 컬럼 및 변환 규칙을 확인하세요. 승인된 본문은 수정할 수 없습니다.</p>
+<details><summary>MD 전체 원문</summary><pre th:text="${doc.markdown}"></pre></details>
+<form method="post" th:action="@{/contracts/{id}/transition(id=${doc.documentId})}"><input type="hidden" name="version" th:value="${doc.version}"><label>검토 의견<textarea name="note" maxlength="1000" rows="3"></textarea></label>
+<button class="btn ghost" name="action" value="return">반려</button><button class="btn primary" name="action" value="approve">이 개정 승인</button></form>
+</section>
+<section class="panel contract-panel" th:if="${current and own and doc.status == 'APPROVED'}"><form method="post" th:action="@{/contracts/{id}/transition(id=${doc.documentId})}"><input type="hidden" name="version" th:value="${doc.version}"><button class="btn primary" name="action" value="successor">기존 승인본 보존하고 후속 초안 생성</button></form></section>
+<section class="panel contract-panel" th:if="${admin and doc.status == 'APPROVED'}">
+<h3>별도 배치 실행 증적</h3><p>승인 버전과 문서 해시가 일치하는 배치 서명 파일만 등록합니다. 실습 증적은 운영 결과가 아닙니다.</p>
+<form method="post" th:action="@{/contracts/evidence}" enctype="multipart/form-data">
+<input type="hidden" name="id" th:value="${doc.documentId}"><input type="hidden" name="version" th:value="${doc.version}">
+<input type="file" name="file" accept=".json,application/json" required><button class="btn primary">서명 증적 등록</button></form>
+<table><thead><tr><th>상태</th><th>환경</th><th>원본</th><th>대상</th><th>일치</th><th>완료 시각</th><th>등록자</th></tr></thead>
+<tbody><tr th:each="e:${evidence}"><td th:text="${e.status}"></td><td th:text="${e.lab?'H2 실습':'운영 모드'}"></td><td th:text="${e.sourceRows}"></td><td th:text="${e.targetRows}"></td><td th:text="${e.identicalRows}"></td><td th:text="${e.finishedAt}"></td><td th:text="${e.importedBy}"></td></tr></tbody></table></section>
+<section class="panel contract-panel"><h3>개정 이력</h3><table><thead><tr><th>버전</th><th>상태</th><th>변경자</th><th>시각</th><th>의견</th></tr></thead><tbody><tr th:each="h:${history}"><td><a th:href="@{/contracts(id=${h.documentId},version=${h.version})}" th:text="${h.version}"></a></td><td th:text="${h.status}"></td><td th:text="${h.actor}"></td><td th:text="${h.changedAt}"></td><td th:text="${h.note}"></td></tr></tbody></table></section>
+</div>
+</main></div></body></html>

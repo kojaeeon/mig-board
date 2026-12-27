@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File scripts/oracle-free/Test-OracleSandbox.
 - JDBC: `jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1`
 - 사용자: `MIG_SOURCE` / `MIG_TARGET`
 - 암호: 로컬 전용 `data/oracle-free/credentials.json` 확인. Git에 커밋하거나 공유하지 않는다.
-- 프로그램 SQL: `src/main/resources/mapper/oracle/OracleSandboxMapper.xml` (MyBatis).
+- 프로그램 SQL: `mig-web/src/main/resources/mapper/oracle/OracleSandboxMapper.xml` (MyBatis).
 - 최초 DDL·데이터 준비: `01_create_schemas.sql`.
 
 ## Windows 자동 생성 문제 복구
