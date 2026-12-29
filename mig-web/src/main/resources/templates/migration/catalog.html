@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AS-IS 메타 · MIG BOARD</title><link rel="stylesheet" th:href="@{/css/common.css}"><link rel="stylesheet" th:href="@{/css/contracts.css}"></head>
+<body><div class="contract-layout">
+<aside class="contract-sidebar"><h2>MIG BOARD</h2><p>이관 워크스페이스</p><a href="/">← 대시보드</a><a href="/contracts">MD 설계서 / 승인 번들</a><a href="/catalog">AS-IS 메타 관리</a><a th:if="${admin}" href="/contracts/plans">승인본 이관 세트</a><p th:text="${username}"></p><form method="post" th:action="@{/logout}"><button>로그아웃</button></form></aside>
+<main class="contract-main"><header><div class="eyebrow">METADATA / SOURCE CATALOG</div><h1>AS-IS 메타 · 테이블 정의서</h1><p>프로필·스키마별 SQLite 스냅샷. 메타 변경 이력을 보존하고 MD 등록·승인 시 원본 구조를 검증합니다. 업무 데이터는 읽지 않습니다.</p></header>
+<div class="notice" th:if="${notice}" th:text="${notice}"></div><div class="error" role="alert" th:if="${error}" th:text="${error}"></div>
+<section class="panel contract-panel" th:if="${admin}">
+<h2>메타 수집 및 등록</h2><p>DB 조회는 운영자가 설정한 읽기 전용 프로필과 스키마에만 허용됩니다. 전체 스키마 수집이 성공해야 신규 기준으로 저장합니다.</p>
+<table><thead><tr><th>프로필</th><th>스키마</th><th>수집</th></tr></thead><tbody><tr th:each="p:${profiles}"><td th:text="${p.profile}"></td><td th:text="${p.schema}"></td><td><form method="post" th:action="@{/catalog/capture}"><input type="hidden" name="profile" th:value="${p.profile}"><input type="hidden" name="schema" th:value="${p.schema}"><button class="btn primary" type="submit">읽기 전용 수집</button></form></td></tr></tbody></table>
+<p th:if="${#lists.isEmpty(profiles)}">직접 수집 프로필 없음. 운영자 환경변수 설정 후 표시됩니다.</p>
+<form method="post" th:action="@{/catalog/import}" enctype="multipart/form-data"><label>기존 메타 스냅샷 JSON <input type="file" name="file" accept=".json,application/json" required></label><button class="btn primary" type="submit">검사 및 메타 등록</button></form>
+<p th:if="${allowLab}">합성 실습 메타 허용 모드입니다. 실제 DB 버전 계약에는 사용할 수 없습니다.</p>
+</section>
+<section class="panel contract-panel"><h2>스냅샷 목록</h2>
+<table><thead><tr><th>버전 ID</th><th>프로필</th><th>DB 종류</th><th>스키마</th><th>JDBC 버전</th><th>테이블 수</th><th>수집시각</th><th>등록자</th></tr></thead><tbody><tr th:each="s:${snapshots}"><td><a th:href="@{/catalog(snapshot=${s.id})}" th:text="${s.id}"></a></td><td th:text="${s.profile}"></td><td th:text="${s.engine}"></td><td th:text="${s.schema}"></td><td th:text="${s.lab ? '합성 실습' : s.dbVersion}"></td><td th:text="${s.tableCount}"></td><td th:text="${s.capturedAt}"></td><td th:text="${s.importedBy}"></td></tr></tbody></table>
+<p th:if="${#lists.isEmpty(snapshots)}">아직 메타 기준이 없습니다. 관리자가 먼저 등록해야 MD 매핑 검증을 할 수 있습니다.</p>
+</section>
+<div th:if="${head != null}">
+<section class="panel contract-panel"><h2 th:text="${head.profile+' / '+head.schema+' · #'+head.id}"></h2><p th:text="${active ? '현재 기준 스냅샷' : '이전 스냅샷 (이력 조회)'}"></p><p class="hash" th:text="${head.sha256}"></p><a th:if="${admin}" class="btn ghost" th:href="@{/catalog/{id}/json(id=${head.id})}">메타 JSON 다운로드</a>
+<form method="get" th:action="@{/catalog}"><input type="hidden" name="snapshot" th:value="${head.id}"><label>테이블명 또는 논리명 검색<input type="search" name="q" th:value="${q}" maxlength="128"></label><button type="submit">검색</button></form>
+<table><thead><tr><th>테이블명</th><th>논리명</th><th>컬럼 수</th></tr></thead><tbody><tr th:each="t:${tables}"><td><a th:href="@{/catalog(snapshot=${head.id},table=${t.name},q=${q})}" th:text="${t.name}"></a></td><td th:text="${t.comment}"></td><td th:text="${t.columnCount}"></td></tr></tbody></table>
+</section>
+<section th:if="${definition != null}" class="panel contract-panel">
+<h2 th:text="${definition.table.name}"></h2><p th:text="${definition.table.comment}"></p><p class="hash" th:text="${definition.sha256}"></p>
+<a class="btn ghost" th:href="@{/catalog/{id}/table-md(id=${head.id},table=${definition.table.name})}">테이블 정의서 MD 다운로드</a>
+<table><thead><tr><th>순번</th><th>컬럼</th><th>데이터 타입</th><th>NULL</th><th>PK</th><th>기본값</th><th>논리명</th></tr></thead><tbody><tr th:each="c:${definition.table.columns}"><td th:text="${c.ordinal}"></td><td th:text="${c.name}"></td><td th:text="${c.declaredType()}"></td><td th:text="${c.nullable?'Y':'N'}"></td><td th:text="${definition.table.primaryKey.contains(c.name)?'Y':'-'}"></td><td th:text="${c.defaultText}"></td><td th:text="${c.comment}"></td></tr></tbody></table>
+<h3>인덱스</h3><table><thead><tr><th>이름</th><th>컬럼</th><th>Unique</th></tr></thead><tbody><tr th:each="i:${definition.table.indexes}"><td th:text="${i.name}"></td><td th:text="${i.columns}"></td><td th:text="${i.unique?'Y':'N'}"></td></tr></tbody></table>
+<h3>제약조건</h3><table><thead><tr><th>이름</th><th>종류</th><th>상태</th><th>컬럼</th><th>참조</th></tr></thead><tbody><tr th:each="c:${definition.table.constraints}"><td th:text="${c.name}"></td><td th:text="${c.kind}"></td><td th:text="${c.status}"></td><td th:text="${c.columns}"></td><td th:text="${c.referenceConstraint}"></td></tr></tbody></table>
+</section></div></main></div></body></html>

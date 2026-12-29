@@ -5,12 +5,12 @@
 <div class="contract-layout">
 <aside class="contract-sidebar">
   <h2>MIG BOARD</h2><p>MD 설계 워크스페이스</p>
-  <a href="/">← 대시보드</a><a href="/mappings">기존 컬럼 매핑</a><a href="/contracts">MD 설계서</a><a th:if="${admin}" href="/contracts/plans">승인본 이관 세트</a>
+  <a href="/">← 대시보드</a><a href="/mappings">기존 컬럼 매핑</a><a href="/contracts">MD 설계서</a><a href="/catalog">AS-IS 메타 관리</a><a th:if="${admin}" href="/contracts/plans">승인본 이관 세트</a>
   <a th:if="${admin}" href="/etl/plans">기존 실습 이관</a>
   <p th:text="${username}"></p><form method="post" th:action="@{/logout}"><button>로그아웃</button></form>
 </aside>
 <main class="contract-main">
-<header><div class="eyebrow">MIGRATION / DOCUMENT CONTRACT</div><h1>테이블 정의 · AS-IS → TO-BE</h1><p>프론트메터 구조를 검증하고 승인된 개정본을 독립 배치에 전달합니다.</p></header>
+<header><div class="eyebrow">MIGRATION / DOCUMENT CONTRACT</div><h1>테이블 정의 · AS-IS → TO-BE</h1><p>AS-IS 기준 메타와 매핑을 검증하고 승인된 TO-BE 정의의 생성 DDL을 제공합니다.</p></header>
 <div class="notice" th:if="${notice}" th:text="${notice}"></div>
 <div class="error" role="alert" th:if="${error}" th:text="${error}"></div>
 <section class="panel contract-panel">
@@ -20,7 +20,7 @@
 <p th:if="${#lists.isEmpty(documents)}">등록된 설계서가 없습니다.</p>
 </section>
 <section class="panel contract-panel" th:unless="${admin}">
-<h2>새 MD 등록</h2>
+<h2>새 MD 등록</h2><p><a href="/catalog">AS-IS 메타 관리</a>에 등록된 스냅샷과 일치해야 초안을 저장할 수 있습니다. TO-BE는 설계 정의이며 아직 DB에 존재할 필요가 없습니다.</p>
 <form method="post" th:action="@{/contracts}" enctype="multipart/form-data">
 <label>UTF-8 MD 파일 <input type="file" name="file" accept=".md,text/markdown"></label>
 <label>또는 MD 편집<textarea name="markdown" rows="5" maxlength="262144" placeholder="---&#10;format_version: &quot;1.0&quot;&#10;..."></textarea></label>
@@ -30,6 +30,9 @@
 <section class="panel contract-panel">
 <h2 th:text="${doc.title + ' · v' + doc.version + ' · ' + doc.status}"></h2>
 <p class="hash" th:text="${'SHA-256: ' + doc.sha256}"></p>
+<p th:if="${catalogPin != null}">AS-IS 기준 메타 검증: <a th:href="@{/catalog(snapshot=${catalogPin.snapshotId},table=${spec.source.name})}" th:text="${'스냅샷 #'+catalogPin.snapshotId}"></a> · <span class="hash" th:text="${catalogPin.tableSha256}"></span></p>
+<p th:if="${catalogPin != null and !catalogLatest}" class="notice">이 개정의 기준 메타는 현재 최신 스냅샷이 아닙니다. 승인 후 실제 이관 전 재검토하세요.</p>
+<p th:unless="${catalogPin != null}">이전 개정: AS-IS 메타 검증 이력이 없습니다. 다시 제출하려면 기준 메타 등록이 필요합니다.</p>
 <p th:if="${doc.note != ''}" th:text="${doc.note}"></p>
 <div class="contract-columns">
 <div th:each="t:${tables}">
@@ -68,6 +71,7 @@
 <a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/md(id=${doc.documentId},v=${doc.version})}">원본 MD 다운로드</a>
 <a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/review(id=${doc.documentId},v=${doc.version})}">자동 생성 검토 MD 다운로드</a>
 <a class="btn primary" th:if="${doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/approved-md(id=${doc.documentId},v=${doc.version})}">승인 확정 MD 다운로드</a>
+<a class="btn primary" th:if="${doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/target-ddl(id=${doc.documentId},v=${doc.version})}">TO-BE 생성 DDL 다운로드</a>
 <a class="btn primary" th:if="${admin and doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/bundle(id=${doc.documentId},v=${doc.version})}">서명 승인본 다운로드</a>
 </div>
 </section>

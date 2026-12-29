@@ -1,0 +1,163 @@
+{
+  "format": "mig-catalog-1",
+  "profile": "ORACLE_CONTACT",
+  "engine": "ORACLE",
+  "dbVersion": null,
+  "schema": "LEGACY_SALES",
+  "capturedAt": "2026-12-29T00:00:00Z",
+  "lab": true,
+  "tables": [
+    {
+      "name": "CONTACTS",
+      "comment": null,
+      "columns": [
+        {
+          "ordinal": 1,
+          "name": "SALE_ID",
+          "dataType": "VARCHAR2",
+          "byteLength": 12,
+          "charLength": 12,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 2,
+          "name": "SALE_DT",
+          "dataType": "DATE",
+          "byteLength": null,
+          "charLength": null,
+          "charUsed": null,
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 3,
+          "name": "TEL_AREA",
+          "dataType": "VARCHAR2",
+          "byteLength": 3,
+          "charLength": 3,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 4,
+          "name": "TEL_LOCAL",
+          "dataType": "VARCHAR2",
+          "byteLength": 9,
+          "charLength": 9,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 5,
+          "name": "BRANCH_PATH",
+          "dataType": "VARCHAR2",
+          "byteLength": 20,
+          "charLength": 20,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 6,
+          "name": "NET_AMT",
+          "dataType": "NUMBER",
+          "byteLength": 22,
+          "charLength": null,
+          "charUsed": null,
+          "precision": 15,
+          "scale": 2,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 7,
+          "name": "TAX_AMT",
+          "dataType": "NUMBER",
+          "byteLength": 22,
+          "charLength": null,
+          "charUsed": null,
+          "precision": 15,
+          "scale": 2,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 8,
+          "name": "ST_CD",
+          "dataType": "VARCHAR2",
+          "byteLength": 1,
+          "charLength": 1,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 9,
+          "name": "MEMO",
+          "dataType": "VARCHAR2",
+          "byteLength": 400,
+          "charLength": 400,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": true,
+          "comment": null,
+          "defaultText": null
+        },
+        {
+          "ordinal": 10,
+          "name": "OLD_FLAG",
+          "dataType": "VARCHAR2",
+          "byteLength": 1,
+          "charLength": 1,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": true,
+          "comment": null,
+          "defaultText": null
+        }
+      ],
+      "primaryKey": [
+        "SALE_ID"
+      ],
+      "indexes": [],
+      "constraints": [
+        {
+          "name": "PK_CONTACTS",
+          "kind": "P",
+          "status": "ENABLED",
+          "columns": [
+            "SALE_ID"
+          ],
+          "referenceOwner": null,
+          "referenceConstraint": null
+        }
+      ]
+    }
+  ]
+}

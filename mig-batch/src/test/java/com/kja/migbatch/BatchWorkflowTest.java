@@ -153,4 +153,18 @@ class BatchWorkflowTest {
         try(Connection c=DriverManager.getConnection(f.target,"sa","mig-lab-only");Statement st=c.createStatement();ResultSet r=st.executeQuery("SELECT COUNT(*) FROM NEW_SALES.TB_CONTACTS")){assertTrue(r.next());assertEquals(0,r.getLong(1));}
     }
 
+    @Test void ddlVerifiesSignatureAndNeverOverwritesOrConnects()throws Exception{
+        var f=prepare(false,false);
+        Path out=dir.resolve("target.sql");
+        assertEquals(0,BatchMain.execute(new String[]{"ddl",f.bundle.toString(),f.pub.toString(),out.toString()},Map.of()));
+        String ddl=Files.readString(out);
+        assertTrue(ddl.contains("CREATE TABLE NEW_SALES.TB_SALES"));assertTrue(ddl.contains("SHA-256"));assertEquals(0,count(f.target));
+        assertThrows(IllegalArgumentException.class,()->BatchMain.execute(new String[]{"ddl",f.bundle.toString(),f.pub.toString(),out.toString()},Map.of()));
+        assertEquals(ddl,Files.readString(out));
+        Path forged=dir.resolve("forged.json");Files.writeString(forged,"{}");
+        Path invalid=dir.resolve("forged.sql");
+        assertThrows(Exception.class,()->BatchMain.execute(new String[]{"ddl",forged.toString(),f.pub.toString(),invalid.toString()},Map.of()));
+        assertFalse(Files.exists(invalid));
+    }
+
 }

@@ -18,8 +18,8 @@ spring:
       schema-locations: classpath:schema.sql
   servlet:
     multipart:
-      max-file-size: 3MB
-      max-request-size: 4MB
+      max-file-size: 12MB
+      max-request-size: 13MB
 mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:

@@ -20,3 +20,6 @@ local-lab/
 report-*.json
 evidence-*.json
 approved.json
+
+# JVM test attach markers
+.attach_pid*

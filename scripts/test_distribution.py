@@ -14,8 +14,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-WEB = ROOT / "mig-web/target/mig-web-0.3.0.jar"
-BATCH = ROOT / "mig-batch/target/mig-batch-0.3.0.jar"
+WEB = ROOT / "mig-web/target/mig-web-0.4.0.jar"
+BATCH = ROOT / "mig-batch/target/mig-batch-0.4.0.jar"
 
 
 class Tokens(html.parser.HTMLParser):
@@ -80,7 +80,7 @@ def run():
     with tempfile.TemporaryDirectory(prefix="mig-distribution-") as tmp:
         root = pathlib.Path(tmp)
         env = {**os.environ, "MIGBOARD_ADMIN_PASSWORD": secrets.token_urlsafe(16),
-               "MIGBOARD_BUSINESS_PASSWORD": secrets.token_urlsafe(16), "MIGBOARD_DEMO_SEED": "false"}
+               "MIGBOARD_BUSINESS_PASSWORD": secrets.token_urlsafe(16), "MIGBOARD_DEMO_SEED": "false", "MIGBOARD_CATALOG_ALLOW_LAB": "true"}
         cli(root, env, "keygen", root/"web-keys")
         cli(root, env, "keygen", root/"batch-keys")
         env.update(MIGBOARD_APPROVAL_PRIVATE_KEY=str(root/"web-keys/approval-private.key"),
@@ -108,6 +108,10 @@ def run():
                     raise AssertionError("web startup timeout")
                 business=BrowserSession(base, "business", env["MIGBOARD_BUSINESS_PASSWORD"])
                 admin=BrowserSession(base, "admin", env["MIGBOARD_ADMIN_PASSWORD"])
+                for file in sorted((ROOT/"examples/catalog").glob("*.json")):
+                    page,_=admin.get("/catalog")
+                    page=admin.upload("/catalog/import",page,{},file)
+                    assert "메타 스냅샷 등록 완료".encode() in page
                 approved_refs=[]
                 set_env={**env,"MIG_BATCH_CHUNK":"2"}
                 for name, track, source_profile, rows in [
@@ -149,6 +153,14 @@ def run():
                     assert b"SHA-256" in review
                     exported,_=business.get(f"/contracts/{doc}/versions/{version+2}/approved-md")
                     assert b"status: APPROVED" in exported and b"original_md_sha256:" in exported
+                    ddl,_=business.get(f"/contracts/{doc}/versions/{version+2}/target-ddl")
+                    assert b"CREATE TABLE " in ddl and b"PRIMARY KEY" in ddl and b"SHA-256:" in ddl
+                    assert b"asis_catalog_snapshot:" in exported
+                    cli_ddl=root/(track+"-target.sql")
+                    cli(root,env,"ddl",approved,root/"web-keys/approval-public.key",cli_ddl)
+                    assert b"CREATE TABLE " in cli_ddl.read_bytes() and b"PRIMARY KEY" in cli_ddl.read_bytes()
+                    # Web SQL contains the server catalog pin header, CLI SQL only the signed MD identity.
+                    assert ddl.endswith(cli_ddl.read_bytes())
                     if track=="column-transform": assert b"RESOLVED_AUTO_1" in exported and b"default: EXPLICIT" in exported
                     lab=root/track
                     cli(root,env,"lab-init",lab,track)

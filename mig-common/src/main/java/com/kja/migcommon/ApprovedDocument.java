@@ -9,7 +9,8 @@ import static com.kja.migcommon.MappingSpec.*;
  */
 public final class ApprovedDocument {
     private ApprovedDocument(){}
-    public static String render(ApprovalBundle.Approved approved){
+    public static String render(ApprovalBundle.Approved approved){return render(approved,null,null);}
+    public static String render(ApprovalBundle.Approved approved,Long sourceSnapshotId,String sourceTableSha256){
         ApprovalBundle.validate(approved);
         MappingSpec spec=MappingSpec.parse(approved.markdown());
         String normalized=approved.markdown().replace("\r\n","\n");
@@ -21,6 +22,7 @@ public final class ApprovedDocument {
         approval.put("approved_by",approved.approvedBy());approval.put("approved_at",approved.approvedAt());
         approval.put("original_md_sha256",approved.mdSha256());
         approval.put("export_kind","RESOLVED_SPECIFICATION_NOT_EXECUTION_BUNDLE");
+        if(sourceSnapshotId!=null){require(sourceTableSha256!=null&&sourceTableSha256.matches("[0-9a-f]{64}"),"메타 해시 형식");approval.put("asis_catalog_snapshot",sourceSnapshotId);approval.put("asis_catalog_table_sha256",sourceTableSha256);}
         root.put("status","APPROVED");root.put("revision",approved.version());root.put("approval",approval);
         if(spec.formatVersion().equals("1.1")){
             Map<String,Object> mapping=map(root.get("mapping"));

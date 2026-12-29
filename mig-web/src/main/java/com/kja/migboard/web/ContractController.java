@@ -33,6 +33,8 @@ public class ContractController {
             m.addAttribute("autoCount",spec.rules().stream().filter(MappingSpec.Rule::automatic).count());
             if(spec.formatVersion().equals("1.1"))m.addAttribute("mappingYaml",com.kja.migcommon.RuleEditor.mappingYaml(selected.markdown()));
             m.addAttribute("history",service.history(id,owner,admin));
+            var pin=service.catalogPin(id,selected.version(),owner,admin);m.addAttribute("catalogPin",pin);
+            m.addAttribute("catalogLatest",service.catalogPinnedToLatest(spec,pin));
             if(admin)m.addAttribute("evidence",service.evidence(id,selected.version(),owner,true));
         }
         return "migration/contracts";
@@ -95,6 +97,11 @@ public class ContractController {
         String review=com.kja.migcommon.ReviewDocument.render(MappingSpec.parse(doc.markdown()),"v"+version+" "+doc.status(),doc.sha256());
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).header(HttpHeaders.CACHE_CONTROL,"no-store")
             .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"mig-"+java.util.UUID.fromString(id)+"-v"+version+"-review.md\"").body(review.getBytes(StandardCharsets.UTF_8));
+    }
+    @GetMapping("/{id}/versions/{version}/target-ddl") public ResponseEntity<byte[]> targetDdl(@PathVariable String id,@PathVariable int version,Authentication a){
+        byte[] body=service.exportTargetDdl(id,version,MappingController.ownerKey(a),admin(a)).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/plain;charset=UTF-8")).header(HttpHeaders.CACHE_CONTROL,"no-store")
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"mig-"+java.util.UUID.fromString(id)+"-v"+version+"-target.sql\"").body(body);
     }
     @GetMapping("/{id}/versions/{version}/approved-md") public ResponseEntity<byte[]> approvedMd(@PathVariable String id,@PathVariable int version,Authentication a){
         byte[] body=service.exportApprovedMd(id,version,MappingController.ownerKey(a),admin(a)).getBytes(StandardCharsets.UTF_8);

@@ -1,6 +1,7 @@
 package com.kja.migboard.contract;
 
 import com.kja.migcommon.*;
+import com.kja.migboard.catalog.CatalogService;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
@@ -13,10 +14,11 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 public class ContractService {
     private final ContractMapper dao;
+    private final CatalogService catalog;
     private final String privateKeyPath;
     private final String evidencePublicKey;
-    public ContractService(ContractMapper dao,@Value("${mig.approval-private-key:}") String privateKeyPath,@Value("${mig.evidence-public-key:}") String evidencePublicKey){
-        this.dao=dao;this.privateKeyPath=privateKeyPath;this.evidencePublicKey=evidencePublicKey;
+    public ContractService(ContractMapper dao,CatalogService catalog,@Value("${mig.approval-private-key:}") String privateKeyPath,@Value("${mig.evidence-public-key:}") String evidencePublicKey){
+        this.dao=dao;this.catalog=catalog;this.privateKeyPath=privateKeyPath;this.evidencePublicKey=evidencePublicKey;
     }
     public List<ContractRevision> list(String owner,boolean admin){return dao.list(admin?null:owner);}
     public ContractRevision current(String id,String owner,boolean admin){
@@ -33,9 +35,10 @@ public class ContractService {
     public List<ContractRevision> history(String id,String owner,boolean admin){current(id,owner,admin);return dao.history(id);}
     @Transactional public ContractRevision create(String md,String owner,String actor){
         var spec=MappingSpec.parse(md);
+        var pin=catalog.validate(spec);TargetDdl.render(spec);
         String id=UUID.randomUUID().toString();
         var r=make(id,1,md,spec,"DRAFT",owner,actor,"초안 생성");
-        dao.create(id,owner);dao.append(r);return r;
+        dao.create(id,owner);dao.append(r);catalog.recordPin(id,1,pin);return r;
     }
     @Transactional public ContractRevision transition(String id,int version,String action,String md,String note,String owner,String actor,boolean admin){
         var old=current(id,owner,admin);
@@ -70,9 +73,15 @@ public class ContractService {
         }
         var spec=MappingSpec.parse(content);
         if("submit".equals(action))spec.requireReady();
+        CatalogService.Pin pin=catalog.pin(id,old.version());
+        if(Set.of("edit","submit","approve").contains(action)){
+            var latest=catalog.validate(spec);TargetDdl.render(spec);
+            if("approve".equals(action)&&!latest.equals(pin))throw new IllegalArgumentException("AS-IS 기준 메타가 제출 후 변경되었거나 이전 제출본입니다. 반려 후 다시 검증·제출하세요.");
+            pin=latest;
+        }
         if(dao.advance(id,version)!=1)throw new ResponseStatusException(CONFLICT,"개정 충돌");
         var next=make(id,version+1,content,spec,state,old.owner(),actor,memo);
-        dao.append(next);return next;
+        dao.append(next);catalog.recordPin(id,next.version(),pin);return next;
     }
     @Transactional public ContractRevision editRule(String id,int version,RuleEditor.Edit edit,String owner,String actor,boolean admin){
         var doc=current(id,owner,admin);
@@ -86,10 +95,25 @@ public class ContractService {
         must(doc.owner().equals(owner)&&Set.of("DRAFT","RETURNED").contains(doc.status()));
         return transition(id,version,"edit",RuleEditor.replaceMapping(doc.markdown(),mapping),"고급 매핑 편집",owner,actor,admin);
     }
+    public CatalogService.Pin catalogPin(String id,int version,String owner,boolean admin){revision(id,version,owner,admin);return catalog.pin(id,version);}
+    public boolean catalogPinnedToLatest(MappingSpec spec,CatalogService.Pin pin){
+        if(pin==null)return false;
+        var current=catalog.latest(spec.source().profile(),spec.source().schema());return current!=null&&current.id()==pin.snapshotId();
+    }
+    public String exportTargetDdl(String id,int version,String owner,boolean admin){
+        var r=revision(id,version,owner,admin);must(r.status().equals("APPROVED"));
+        try{
+            var pin=catalog.pin(id,version);
+            String prefix=pin==null?"-- AS-IS 메타: 이전 승인본 (SQLite 카탈로그 검증 이력 없음)\n":"-- AS-IS 메타 스냅샷 #"+pin.snapshotId()+" / 테이블 SHA-256 "+pin.tableSha256()+"\n";
+            return prefix+TargetDdl.approved(new ApprovalBundle.Approved(id,version,r.actor(),r.changedAt(),r.sha256(),r.markdown()));
+        }
+        catch(IllegalArgumentException e){throw new ResponseStatusException(BAD_REQUEST,"승인된 정의에 미지원 DDL 규칙이 있습니다. 새 개정에서 검토하세요.");}
+    }
     public String exportApprovedMd(String id,int version,String owner,boolean admin){
         var r=revision(id,version,owner,admin);
         must(r.status().equals("APPROVED"));
-        return ApprovedDocument.render(new ApprovalBundle.Approved(id,version,r.actor(),r.changedAt(),r.sha256(),r.markdown()));
+        var pin=catalog.pin(id,version);
+        return ApprovedDocument.render(new ApprovalBundle.Approved(id,version,r.actor(),r.changedAt(),r.sha256(),r.markdown()),pin==null?null:pin.snapshotId(),pin==null?null:pin.tableSha256());
     }
     public byte[] export(String id,int version,String owner,boolean admin)throws Exception{
         must(admin);

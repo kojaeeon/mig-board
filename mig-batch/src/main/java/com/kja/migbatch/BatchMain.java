@@ -2,6 +2,7 @@ package com.kja.migbatch;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kja.migcommon.*;
+import com.kja.migcommon.catalog.*;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -49,8 +50,25 @@ public final class BatchMain {
                 System.out.println("Driver: "+c.getMetaData().getDriverVersion());
             }return 0;
         }
+        if(args.length==5&&args[0].equals("catalog-export")){
+            var engine=MappingSpec.Engine.valueOf(args[1]);String profile=args[2],schema=MappingSpec.ident(args[3]);
+            require(profile.matches("[A-Z][A-Z0-9_]{0,63}"),"프로필 이름 형식 오류");
+            Path output=Path.of(args[4]);require(!Files.exists(output),"이미 있는 메타 파일은 덮어쓰지 않습니다");
+            var table=new MappingSpec.Table(profile,engine,null,schema,"DUMMY",List.of(),List.of(),List.of(),List.of());
+            var db=DbProfile.from(table,env,false);
+            byte[] bytes;
+            try(var c=db.dataSource().getConnection()){bytes=CatalogReader.capture(c,profile,engine,schema).bytes();}
+            require(bytes.length<=CatalogSnapshot.MAX_BYTES,"메타 파일 크기 제한");
+            writeNew(output,bytes);System.out.println("메타 JSON 추출 완료. 업무 데이터는 조회하지 않았습니다.");return 0;
+        }
+        if(args.length==4&&args[0].equals("ddl")){
+            Path input=Path.of(args[1]),output=Path.of(args[3]);require(Files.size(input)<2_000_000,"승인 번들 크기 제한");
+            require(!Files.exists(output),"이미 있는 DDL 파일은 덮어쓰지 않습니다");
+            var approved=ApprovalBundle.verify(Files.readAllBytes(input),ApprovalBundle.publicKey(Path.of(args[2])));
+            writeNew(output,TargetDdl.approved(approved).getBytes(StandardCharsets.UTF_8));System.out.println("승인 TO-BE 검토용 DDL 생성 완료. DB에 연결하지 않았습니다.");return 0;
+        }
         if(args.length==0||args[0].equals("--help")){
-            System.out.println("keygen <key-dir>\nlab-init <new-dir> <oracle-tibero|tibero-tibero|column-transform>\nprobe <ORACLE|TIBERO> <profile>\ncheck <approved.json> <public.key> <work-dir> [--lab]\nverify <approved.json> <public.key> <work-dir> [--lab]\nrun <approved.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]\ncheck-set|verify-set <cutover.json> <public.key> <work-dir> [--lab]\nrun-set <cutover.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]");
+            System.out.println("keygen <key-dir>\nlab-init <new-dir> <oracle-tibero|tibero-tibero|column-transform>\nprobe <ORACLE|TIBERO> <profile>\ncatalog-export <ORACLE|TIBERO> <profile> <schema> <new.json>\nddl <approved.json> <public.key> <new.sql>\ncheck <approved.json> <public.key> <work-dir> [--lab]\nverify <approved.json> <public.key> <work-dir> [--lab]\nrun <approved.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]\ncheck-set|verify-set <cutover.json> <public.key> <work-dir> [--lab]\nrun-set <cutover.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]");
             return 0;
         }
         if(args.length>=4&&Set.of("check-set","run-set","verify-set").contains(args[0])){
@@ -134,6 +152,13 @@ public final class BatchMain {
         if(evidenceKey!=null&&!evidenceKey.isBlank()){
             atomic(root.resolve("evidence-"+report.attempt()+".json"),report.sign(ApprovalBundle.privateKey(Path.of(evidenceKey))));
         }
+    }
+    static void writeNew(Path path,byte[] data)throws Exception{
+        // CREATE_NEW prevents overwriting a previously reviewed file. No DB action.
+        boolean created=false;
+        try(var out=Files.newOutputStream(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
+            created=true;out.write(data);
+        }catch(Exception e){if(created)Files.deleteIfExists(path);throw e;}
     }
     static void atomic(Path path,byte[] data)throws Exception{
         Path tmp=Files.createTempFile(path.getParent(),".mig-",".tmp");

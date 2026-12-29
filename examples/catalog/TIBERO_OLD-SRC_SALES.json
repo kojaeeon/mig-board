@@ -1,0 +1,119 @@
+{
+  "format": "mig-catalog-1",
+  "profile": "TIBERO_OLD",
+  "engine": "TIBERO",
+  "dbVersion": null,
+  "schema": "SRC_SALES",
+  "capturedAt": "2026-12-29T00:00:00Z",
+  "lab": true,
+  "tables": [
+    {
+      "name": "SALES_HIST",
+      "comment": "영업이력",
+      "columns": [
+        {
+          "ordinal": 1,
+          "name": "SALE_ID",
+          "dataType": "VARCHAR2",
+          "byteLength": 12,
+          "charLength": 12,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": "영업번호",
+          "defaultText": null
+        },
+        {
+          "ordinal": 2,
+          "name": "SALE_DT",
+          "dataType": "DATE",
+          "byteLength": null,
+          "charLength": null,
+          "charUsed": null,
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": "영업일시",
+          "defaultText": null
+        },
+        {
+          "ordinal": 3,
+          "name": "SALE_AMT",
+          "dataType": "NUMBER",
+          "byteLength": 22,
+          "charLength": null,
+          "charUsed": null,
+          "precision": 18,
+          "scale": 2,
+          "nullable": false,
+          "comment": "영업금액",
+          "defaultText": null
+        },
+        {
+          "ordinal": 4,
+          "name": "ST_CD",
+          "dataType": "VARCHAR2",
+          "byteLength": 1,
+          "charLength": 1,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "comment": "상태코드",
+          "defaultText": null
+        },
+        {
+          "ordinal": 5,
+          "name": "MEMO",
+          "dataType": "VARCHAR2",
+          "byteLength": 200,
+          "charLength": 200,
+          "charUsed": "B",
+          "precision": null,
+          "scale": null,
+          "nullable": true,
+          "comment": "비고",
+          "defaultText": null
+        },
+        {
+          "ordinal": 6,
+          "name": "UPD_TS",
+          "dataType": "TIMESTAMP(6)",
+          "byteLength": null,
+          "charLength": null,
+          "charUsed": null,
+          "precision": null,
+          "scale": 6,
+          "nullable": true,
+          "comment": "최종변경시각",
+          "defaultText": null
+        }
+      ],
+      "primaryKey": [
+        "SALE_ID"
+      ],
+      "indexes": [
+        {
+          "name": "IX_SALES_HIST_DT",
+          "columns": [
+            "SALE_DT"
+          ],
+          "unique": false
+        }
+      ],
+      "constraints": [
+        {
+          "name": "PK_SALES_HIST",
+          "kind": "P",
+          "status": "ENABLED",
+          "columns": [
+            "SALE_ID"
+          ],
+          "referenceOwner": null,
+          "referenceConstraint": null
+        }
+      ]
+    }
+  ]
+}

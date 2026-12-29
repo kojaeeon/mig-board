@@ -1,10 +1,10 @@
-# MIG BOARD 0.3.0
+# MIG BOARD 0.4.0
 
 AS-IS → TO-BE 업무 매핑을 관리하는 웹과 독립 Spring Batch 실행기. 신규 MD 이관 경로와 기존 로컬 실습 기능을 함께 제공한다.
 Oracle → Tibero, Tibero 버전 전환의 두 트랙을
 하나의 매핑 작업 흐름으로 관리하도록 설계했다. 모든 예시 데이터는 가상이다.
 
-## 제품형 구조 (0.3.0)
+## 제품형 구조 (0.4.0)
 
 ```text
 mig-common/  YAML 명세 · 변환 Strategy · 서명 · 검토 문서
@@ -22,7 +22,7 @@ Java 21, Maven 3.9+ 필요. 최초 빌드 시 Maven Central 의존성을 설치�
 
 ```bash
 mvn clean verify
-java -jar mig-web/target/mig-web-0.3.0.jar
+java -jar mig-web/target/mig-web-0.4.0.jar
 ```
 
 브라우저: http://127.0.0.1:8080
@@ -36,7 +36,7 @@ java -jar mig-web/target/mig-web-0.3.0.jar
 | --- | --- | --- |
 | Oracle | `com.oracle.database.jdbc:ojdbc17:23.26.4.0.0` | `oracle.jdbc.OracleDriver` |
 | Tibero | `com.tmaxtibero:tbjdbc17:7.2.6` | `com.tmax.tibero.jdbc.TbDriver` |
-| SQLite | `org.xerial:sqlite-jdbc:3.50.3.0` | `org.sqlite.JDBC` |
+| SQLite | `org.xerial:sqlite-jdbc:3.50.4.0` | `org.sqlite.JDBC` |
 
 배포 정보: [Oracle ojdbc17](https://central.sonatype.com/artifact/com.oracle.database.jdbc/ojdbc17/23.26.4.0.0),
 [Tibero tbjdbc17](https://central.sonatype.com/artifact/com.tmaxtibero/tbjdbc17/7.2.6).
@@ -190,9 +190,15 @@ Windows용 Oracle AI Database 26ai Free에 `MIG_SOURCE`, `MIG_TARGET` 스키마�
 Oracle 실습 SQL은 `mapper/oracle/OracleSandboxMapper.xml`에서 관리한다. 임의의 운영 DB 실행은 지원하지 않는다.
 
 
-## 0.3.0 컬럼 변환 엔진
+## 0.4.0 컬럼 변환 엔진
 - format 1.0 승인본 그대로 실행 가능. format 1.1에서는 동일 이름·타입·NULL 정의의 자동 복사, 명시적 변경 및 사유가 있는 제외.
 - CONCAT/SPLIT, 문자열, Decimal 산술, 엄격 날짜 변환, 조건/코드표, NULL 기본값. 다중 입력 및 SPLIT 다중 출력, 모든 대상 컬럼의 중복·누락 차단.
 - 웹은 해결된 전체 매핑 그리드와 자동/명시/제외 분류, format 1.1 고급 YAML 구간 편집 및 기존 승인 이력을 제공. 승인 확정 MD 다운로드는 자동 규칙까지 펼친 명세서이며 실행용 서명 JSON과 별개.
 - [컬럼 변환 규칙 가이드](문서/컬럼_변환_규칙_가이드.md), [합성 실습 MD](examples/03_oracle_to_tibero_COLUMN_TRANSFORM.md).
 - `lab-init ./local-lab/ct column-transform`으로 별도 H2 실습. 실제 Oracle/Tibero 성능·호환성은 별도 검증 필요.
+
+
+## 0.4.0 AS-IS 메타 / TO-BE DDL
+- [메타·DDL 가이드](문서/ASIS_메타_TOBE_DDL_가이드.md): 읽기 전용 원본 데이터사전 수집 및 SQLite 스냅샷, 매핑 등록/수정/승인 검증과 기준 개정 고정.
+- TO-BE는 승인된 MD의 전체 정의에서 검토용 CREATE TABLE/PK/CHECK/INDEX SQL을 생성. 실제 대상 DB가 존재하지 않아도 가능하며 자동 실행하지 않음.
+- 신규 개인 실습 전에 `MIGBOARD_CATALOG_ALLOW_LAB=true`와 `examples/catalog/`의 합성 메타 등록 필수. 실 DB 호환성은 별도 검증.

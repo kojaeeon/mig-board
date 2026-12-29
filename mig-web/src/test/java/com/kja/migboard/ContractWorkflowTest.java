@@ -15,7 +15,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:sqlite:file:contracttest?mode=memory&cache=shared","mig.demo-seed=false","MIGBOARD_BUSINESS_PASSWORD=test-business","MIGBOARD_ADMIN_PASSWORD=test-admin"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:sqlite:file:contracttest?mode=memory&cache=shared","mig.demo-seed=false","MIGBOARD_CATALOG_ALLOW_LAB=true","MIGBOARD_BUSINESS_PASSWORD=test-business","MIGBOARD_ADMIN_PASSWORD=test-admin"})
 @AutoConfigureMockMvc
 class ContractWorkflowTest {
     static Path keys,evidenceKeys;
@@ -26,6 +26,13 @@ class ContractWorkflowTest {
         reg.add("mig.evidence-public-key",()->evidenceKeys.resolve("approval-public.key").toString());
     }
     @Autowired MockMvc mvc;
+    @Autowired com.kja.migboard.catalog.CatalogService catalog;
+    @BeforeEach void seedCatalog()throws Exception{
+        try(var paths=Files.list(Path.of("../examples/catalog"))){
+            for(Path p:paths.filter(f->f.toString().endsWith(".json")).toList())
+                catalog.save(com.kja.migcommon.catalog.CatalogSnapshot.parse(Files.readAllBytes(p)),"admin-test","IMPORT");
+        }
+    }
     @Test void draftReturnEditApproveAndImmutableExport()throws Exception{
         String md=Files.readString(Path.of("../examples/02_oracle_to_tibero_TB_SALES.md"));
         // Real multipart form request, separate authenticated roles and CSRF.
@@ -109,6 +116,43 @@ class ContractWorkflowTest {
         action(route,"successor",4,"business","BUSINESS",null,null);
         String historical=mvc.perform(get(route+"/versions/4/approved-md").with(user("business").roles("BUSINESS"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertEquals(approved,historical);
+    }
+
+    @Test void metadataBlocksUnknownSchemaAndChangesThenApprovedDdl()throws Exception{
+        String md=Files.readString(Path.of("../examples/02_oracle_to_tibero_TB_SALES.md"));
+        mvc.perform(post("/contracts").param("markdown",md.replace("profile: ORACLE_OLD","profile: UNKNOWN_META")).with(user("business").roles("BUSINESS")).with(csrf()))
+            .andExpect(flash().attributeExists("error"));
+        mvc.perform(post("/contracts").param("markdown",md.replace("NUMBER(15,2)","NUMBER(14,2)")).with(user("business").roles("BUSINESS")).with(csrf()))
+            .andExpect(flash().attributeExists("error"));
+        byte[] snapshot=Files.readAllBytes(Path.of("../examples/catalog/ORACLE_OLD-LEGACY_SALES.json"));
+        var file=new MockMultipartFile("file","meta.json","application/json",snapshot);
+        mvc.perform(multipart("/catalog/import").file(file).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().isForbidden());
+        String imported=mvc.perform(multipart("/catalog/import").file(file).with(user("admin").roles("ADMIN")).with(csrf()))
+            .andExpect(flash().attributeExists("notice")).andReturn().getResponse().getRedirectedUrl();
+        long snapshotId=Long.parseLong(imported.substring(imported.indexOf('=')+1));
+        mvc.perform(get("/catalog").param("snapshot",Long.toString(snapshotId)).param("table","SALES").with(user("business").roles("BUSINESS"))).andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("SALE_ID")));
+        mvc.perform(get("/catalog/"+snapshotId+"/table-md").param("table","SALES").with(user("business").roles("BUSINESS")))
+            .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("NUMBER(15,2)")));
+        mvc.perform(get("/catalog/"+snapshotId+"/json").with(user("business").roles("BUSINESS"))).andExpect(status().isForbidden());
+        String redirect=mvc.perform(post("/contracts").param("markdown",md).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        String id=redirect.substring(redirect.indexOf('=')+1),route="/contracts/"+id;
+        assertEquals(snapshotId,catalog.pin(id,1).snapshotId());
+        mvc.perform(get(route+"/versions/1/target-ddl").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        action(route,"submit",1,"business","BUSINESS",null,null);
+        assertThrows(IllegalArgumentException.class,()->catalog.save(com.kja.migcommon.catalog.CatalogSnapshot.parse(new String(snapshot,java.nio.charset.StandardCharsets.UTF_8).replace("2026-12-29T00:00:00Z","2026-12-28T00:00:00Z").getBytes(java.nio.charset.StandardCharsets.UTF_8)),"admin","IMPORT"));
+        long refresh=catalog.save(com.kja.migcommon.catalog.CatalogSnapshot.parse(snapshot),"admin","IMPORT");
+        mvc.perform(post(route+"/transition").param("action","approve").param("version","2").with(user("admin").roles("ADMIN")).with(csrf())).andExpect(flash().attributeExists("error"));
+        assertNull(catalog.pin(id,3));
+        action(route,"return",2,"admin","ADMIN",null,"메타 갱신");
+        action(route,"submit",3,"business","BUSINESS",null,null);
+        action(route,"approve",4,"admin","ADMIN",null,null);
+        assertEquals(refresh,catalog.pin(id,5).snapshotId());
+        assertNull(catalog.latest("TIBERO_NEW","NEW_SALES"));
+        String ddl=mvc.perform(get(route+"/versions/5/target-ddl").with(user("business").roles("BUSINESS"))).andExpect(status().isOk())
+            .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.containsString("target.sql"))).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(ddl.contains("CREATE TABLE NEW_SALES.TB_SALES"));assertTrue(ddl.contains("PRIMARY KEY (SALES_NO)"));assertTrue(ddl.contains("CHECK (STATUS_CD IN ('01', '02', '03'))"));
+        mvc.perform(get(route+"/versions/5/target-ddl").with(user("other").roles("BUSINESS"))).andExpect(status().isNotFound());
     }
     void action(String route,String action,int version,String name,String role,String markdown,String note)throws Exception{
         var r=post(route+"/transition").param("action",action).param("version",""+version).with(user(name).roles(role)).with(csrf());

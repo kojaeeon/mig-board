@@ -18,9 +18,10 @@ jobs:
       - run: python3 scripts/test_distribution.py
       - uses: actions/upload-artifact@v4
         with:
-          name: mig-board-0.3.0-jars
+          name: mig-board-0.4.0-jars
           path: |
-            mig-web/target/mig-web-0.3.0.jar
-            mig-batch/target/mig-batch-0.3.0.jar
+            mig-web/target/mig-web-0.4.0.jar
+            mig-batch/target/mig-batch-0.4.0.jar
             examples/*.md
+            examples/catalog/*.json
           if-no-files-found: error

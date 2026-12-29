@@ -150,3 +150,55 @@ CREATE TABLE IF NOT EXISTS md_cutover_plan (
   created_at TEXT NOT NULL,
   refs_json TEXT NOT NULL
 );
+
+-- Immutable AS-IS schema snapshots; latest complete snapshot wins by profile/schema.
+CREATE TABLE IF NOT EXISTS meta_snapshot (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  db_version TEXT,
+  schema_name TEXT NOT NULL,
+  captured_at TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  imported_by TEXT NOT NULL,
+  method TEXT NOT NULL CHECK(method IN ('JDBC','IMPORT')),
+  lab INTEGER NOT NULL CHECK(lab IN (0,1)),
+  sha256 TEXT NOT NULL,
+  table_count INTEGER NOT NULL,
+  payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_meta_latest ON meta_snapshot(profile,schema_name,id DESC);
+CREATE TABLE IF NOT EXISTS meta_table (
+  snapshot_id INTEGER NOT NULL REFERENCES meta_snapshot(id),
+  table_name TEXT NOT NULL,
+  comment TEXT,
+  column_count INTEGER NOT NULL,
+  definition_json TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  PRIMARY KEY(snapshot_id,table_name)
+);
+CREATE TABLE IF NOT EXISTS meta_column (
+  snapshot_id INTEGER NOT NULL,
+  table_name TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  column_name TEXT NOT NULL,
+  data_type TEXT NOT NULL,
+  byte_length INTEGER,
+  char_length INTEGER,
+  char_used TEXT,
+  precision_num INTEGER,
+  scale_num INTEGER,
+  nullable INTEGER NOT NULL,
+  comment TEXT,
+  default_text TEXT,
+  PRIMARY KEY(snapshot_id,table_name,column_name),
+  FOREIGN KEY(snapshot_id,table_name) REFERENCES meta_table(snapshot_id,table_name)
+);
+CREATE TABLE IF NOT EXISTS md_revision_catalog (
+  document_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  snapshot_id INTEGER NOT NULL REFERENCES meta_snapshot(id),
+  table_sha256 TEXT NOT NULL,
+  PRIMARY KEY(document_id,version),
+  FOREIGN KEY(document_id,version) REFERENCES md_revision(document_id,version)
+);
