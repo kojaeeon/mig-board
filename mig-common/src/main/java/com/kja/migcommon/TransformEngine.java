@@ -18,6 +18,7 @@ public final class TransformEngine {
     public Map<String,Object> transform(Map<String,Object> source){
         Map<String,Object> out=new LinkedHashMap<>();
         for(Rule r:spec.rules()){
+            if(r.extended()){out.putAll(ExtendedRules.apply(r,source,spec));continue;}
             Object value=r.source()==null?null:source.get(r.source());
             if(r.source()!=null)require(source.containsKey(r.source()),"원본 값 누락");
             if(r.op()!=Op.PARAMETER && value==null){

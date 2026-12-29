@@ -30,6 +30,8 @@ public class ContractController {
             for(var rule:spec.rules())codes.put(rule.target(),new java.util.TreeMap<>(rule.values()).entrySet().stream()
                 .map(e->e.getKey()+"="+e.getValue()).collect(java.util.stream.Collectors.joining("\n")));
             m.addAttribute("codeTexts",codes);
+            m.addAttribute("autoCount",spec.rules().stream().filter(MappingSpec.Rule::automatic).count());
+            if(spec.formatVersion().equals("1.1"))m.addAttribute("mappingYaml",com.kja.migcommon.RuleEditor.mappingYaml(selected.markdown()));
             m.addAttribute("history",service.history(id,owner,admin));
             if(admin)m.addAttribute("evidence",service.evidence(id,selected.version(),owner,true));
         }
@@ -66,6 +68,12 @@ public class ContractController {
          catch(ResponseStatusException e){if(e.getStatusCode()==HttpStatus.FORBIDDEN||e.getStatusCode()==HttpStatus.NOT_FOUND)throw e;r.addFlashAttribute("error",e.getReason());}
         return "redirect:/contracts?id="+java.util.UUID.fromString(id);
     }
+    @PostMapping("/{id}/mapping") public String mapping(@PathVariable String id,@RequestParam int version,@RequestParam String mapping,Authentication a,RedirectAttributes r){
+        try{service.editMapping(id,version,mapping,MappingController.ownerKey(a),a.getName(),admin(a));}
+        catch(IllegalArgumentException e){r.addFlashAttribute("error",e.getMessage());}
+        catch(ResponseStatusException e){if(e.getStatusCode()==HttpStatus.FORBIDDEN||e.getStatusCode()==HttpStatus.NOT_FOUND)throw e;r.addFlashAttribute("error",e.getReason());}
+        return "redirect:/contracts?id="+java.util.UUID.fromString(id);
+    }
     @PostMapping("/evidence") public String evidence(@RequestParam MultipartFile file,@RequestParam String id,@RequestParam int version,Authentication a,RedirectAttributes r){
         MappingController.require(a,"ADMIN");
         try{
@@ -87,6 +95,11 @@ public class ContractController {
         String review=com.kja.migcommon.ReviewDocument.render(MappingSpec.parse(doc.markdown()),"v"+version+" "+doc.status(),doc.sha256());
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).header(HttpHeaders.CACHE_CONTROL,"no-store")
             .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"mig-"+java.util.UUID.fromString(id)+"-v"+version+"-review.md\"").body(review.getBytes(StandardCharsets.UTF_8));
+    }
+    @GetMapping("/{id}/versions/{version}/approved-md") public ResponseEntity<byte[]> approvedMd(@PathVariable String id,@PathVariable int version,Authentication a){
+        byte[] body=service.exportApprovedMd(id,version,MappingController.ownerKey(a),admin(a)).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).header(HttpHeaders.CACHE_CONTROL,"no-store")
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"mig-"+java.util.UUID.fromString(id)+"-v"+version+"-approved.md\"").body(body);
     }
     @GetMapping("/{id}/versions/{version}/md") public ResponseEntity<byte[]> md(@PathVariable String id,@PathVariable int version,Authentication a){
         var doc=service.revision(id,version,MappingController.ownerKey(a),admin(a));

@@ -39,8 +39,17 @@
 </div></div>
 <h3>구조화된 매핑 규칙</h3>
 <table><thead><tr><th>ID</th><th>AS-IS</th><th>TO-BE</th><th>방식</th><th>NULL</th><th>매핑값 / 파라미터</th><th>설명</th></tr></thead>
-<tbody><tr th:each="r:${spec.rules}"><td th:text="${r.id}"></td><td th:text="${r.source}"></td><td th:text="${r.target}"></td><td th:text="${r.op}"></td><td th:text="${r.nullPolicy}"></td><td th:text="${r.parameter != null?r.parameter:r.values}"></td><td th:text="${r.note}"></td></tr></tbody></table>
-<details th:if="${current and own and (doc.status == 'DRAFT' or doc.status == 'RETURNED')}" class="rule-editor">
+<tbody><tr th:each="r:${spec.rules}"><td th:text="${r.id}"></td><td th:text="${#strings.listJoin(r.sources, ', ')}"></td><td th:text="${#strings.listJoin(r.targets, ', ')}"></td><td th:text="${r.automatic ? 'AUTO_COPY' : r.op}"></td><td th:text="${r.nullPolicy}"></td><td th:text="${r.detail()}"></td><td th:text="${r.note}"></td></tr></tbody></table>
+<p>자동 매핑: <strong th:text="${autoCount}"></strong> · 명시적 매핑: <strong th:text="${spec.rules.size() - autoCount}"></strong> · 원본 제외: <strong th:text="${spec.exclusions.size()}"></strong> · 미확정: 0 (누락 시 저장 불가)</p>
+<table th:if="${!spec.exclusions.isEmpty()}"><thead><tr><th>제외 컬럼</th><th>업무 승인 사유</th></tr></thead><tbody><tr th:each="e:${spec.exclusions}"><td th:text="${e.key}"></td><td th:text="${e.value}"></td></tr></tbody></table>
+<details th:if="${spec.formatVersion == '1.1' and current and own and (doc.status == 'DRAFT' or doc.status == 'RETURNED')}" class="rule-editor">
+<summary>고급 매핑 편집 (YAML)</summary>
+<p>자동 복사, 다중 컬럼, 조건·숫자·일자 규칙을 편집합니다. 전체 컬럼과 검증 정책이 일치해야 저장됩니다.</p>
+<form method="post" th:action="@{/contracts/{id}/mapping(id=${doc.documentId})}">
+<input type="hidden" name="version" th:value="${doc.version}"><textarea name="mapping" rows="16" maxlength="262144" th:text="${mappingYaml}"></textarea>
+<button class="btn primary" type="submit">검사 및 매핑 저장</button>
+</form></details>
+<details th:if="${spec.formatVersion == '1.0' and current and own and (doc.status == 'DRAFT' or doc.status == 'RETURNED')}" class="rule-editor">
 <summary>매핑 규칙 편집 (그리드)</summary>
 <p>원본/대상 정의 및 제외 컬럼, 기준 파라미터는 원문에서 수정합니다. 규칙 변경 시 전체 YAML을 다시 검증합니다.</p>
 <form th:each="r:${spec.rules}" method="post" th:action="@{/contracts/{id}/rule(id=${doc.documentId})}">
@@ -58,6 +67,7 @@
 <div class="contract-actions">
 <a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/md(id=${doc.documentId},v=${doc.version})}">원본 MD 다운로드</a>
 <a class="btn ghost" th:href="@{/contracts/{id}/versions/{v}/review(id=${doc.documentId},v=${doc.version})}">자동 생성 검토 MD 다운로드</a>
+<a class="btn primary" th:if="${doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/approved-md(id=${doc.documentId},v=${doc.version})}">승인 확정 MD 다운로드</a>
 <a class="btn primary" th:if="${admin and doc.status == 'APPROVED'}" th:href="@{/contracts/{id}/versions/{v}/bundle(id=${doc.documentId},v=${doc.version})}">서명 승인본 다운로드</a>
 </div>
 </section>

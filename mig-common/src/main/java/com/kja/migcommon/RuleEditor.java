@@ -10,9 +10,30 @@ import static com.kja.migcommon.MappingSpec.require;
 public final class RuleEditor {
     private RuleEditor(){}
     public record Edit(String target,String source,String operation,String nullPolicy,String codeLines,String parameter,String note){}
+    static Yaml safeYaml(){
+        LoaderOptions opts=new LoaderOptions();opts.setAllowDuplicateKeys(false);opts.setMaxAliasesForCollections(0);opts.setCodePointLimit(MappingSpec.MAX_MD);opts.setNestingDepthLimit(20);
+        DumperOptions dump=new DumperOptions();dump.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        return new Yaml(new SafeConstructor(opts),new Representer(dump),dump,opts);
+    }
+    public static String mappingYaml(String markdown){
+        MappingSpec.parse(markdown);
+        String normalized=markdown.replace("\r\n","\n");int end=normalized.indexOf("\n---\n",4);
+        Yaml yaml=safeYaml();Map<String,Object> root=MappingSpec.map(yaml.load(normalized.substring(4,end)));
+        return yaml.dump(root.get("mapping"));
+    }
+    public static String replaceMapping(String markdown,String mapping){
+        require(MappingSpec.parse(markdown).formatVersion().equals("1.1"),"고급 매핑은 format 1.1에서 지원");
+        require(mapping!=null&&mapping.length()<=MappingSpec.MAX_MD,"매핑 크기 제한");
+        String normalized=markdown.replace("\r\n","\n");int end=normalized.indexOf("\n---\n",4);
+        Yaml yaml=safeYaml();Map<String,Object> root=MappingSpec.map(yaml.load(normalized.substring(4,end)));
+        try{root.put("mapping",MappingSpec.map(yaml.load(mapping)));}catch(RuntimeException e){throw MappingSpec.fail("매핑 YAML 형식 오류 또는 중복 키");}
+        String result="---\n"+yaml.dump(root)+"---\n"+normalized.substring(end+5);
+        MappingSpec.parse(result);return result;
+    }
     @SuppressWarnings("unchecked")
     public static String edit(String markdown,Edit edit){
         MappingSpec before=MappingSpec.parse(markdown);
+        require(before.formatVersion().equals("1.0"),"format 1.1은 MD 원문 편집을 이용하세요");
         var target=before.target().column(edit.target());
         var op=MappingSpec.Op.valueOf(edit.operation());
         var policy=MappingSpec.NullPolicy.valueOf(edit.nullPolicy());
@@ -42,6 +63,7 @@ public final class RuleEditor {
             }
             case PARAMETER -> rule.put("parameter",edit.parameter());
             case COPY -> {}
+            default -> throw MappingSpec.fail("format 1.0 미지원 규칙");
         }
         String result="---\n"+yaml.dump(doc)+"---\n"+normalized.substring(end+5);
         MappingSpec.parse(result);

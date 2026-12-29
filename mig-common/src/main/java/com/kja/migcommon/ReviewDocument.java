@@ -18,12 +18,12 @@ public final class ReviewDocument {
         b.append("\n## 매핑 규칙\n\n| ID | 원본 | 대상 | 방식 | NULL | 값 / 파라미터 | 설명 |\n|---|---|---|---|---|---|---|\n");
         for(Rule r:spec.rules()){
             String detail=r.op()==Op.CODE_MAP?new TreeMap<>(r.values()).toString():r.op()==Op.PARAMETER?r.parameter():r.op()==Op.CAST?spec.target().column(r.target()).type().sql():"";
-            append(b,r.id(),r.source(),r.target(),r.op(),r.nullPolicy(),detail,r.note());
+            append(b,r.id(),String.join(", ",r.sources()),String.join(", ",r.targets()),r.automatic()?"AUTO_COPY":r.op(),r.nullPolicy(),r.extended()?r.detail():detail,r.note());
         }
         Set<String> mapped=new HashSet<>();
-        for(Rule r:spec.rules())if(r.source()!=null)mapped.add(r.source());
+        for(Rule r:spec.rules())mapped.addAll(r.sources());
         b.append("\n## 원본 제외 컬럼 (사유는 원본 MD 참조)\n");
-        for(Column c:spec.source().columns())if(!mapped.contains(c.name()))b.append("- ").append(c.name()).append("\n");
+        for(Column c:spec.source().columns())if(!mapped.contains(c.name()))b.append("- ").append(c.name()).append(": ").append(cell(spec.exclusions().get(c.name()))).append("\n");
         if(spec.parameters().isEmpty())b.append("\n## 실행 파라미터\n없음\n");
         else{
             b.append("\n## 실행 파라미터\n\n| 이름 | 타입 | 승인 값 |\n|---|---|---|\n");

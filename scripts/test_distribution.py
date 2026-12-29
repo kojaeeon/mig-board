@@ -14,8 +14,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-WEB = ROOT / "mig-web/target/mig-web-0.2.0.jar"
-BATCH = ROOT / "mig-batch/target/mig-batch-0.2.0.jar"
+WEB = ROOT / "mig-web/target/mig-web-0.3.0.jar"
+BATCH = ROOT / "mig-batch/target/mig-batch-0.3.0.jar"
 
 
 class Tokens(html.parser.HTMLParser):
@@ -113,21 +113,43 @@ def run():
                 for name, track, source_profile, rows in [
                     ("02_oracle_to_tibero_TB_SALES.md","oracle-tibero","ORACLE_OLD",3),
                     ("01_tibero_to_tibero_SALES_HIST.md","tibero-tibero","TIBERO_OLD",2),
+                    ("03_oracle_to_tibero_COLUMN_TRANSFORM.md","column-transform","ORACLE_CONTACT",3),
                 ]:
-                    target_profile="TIBERO_NEW_OT" if track=="oracle-tibero" else "TIBERO_NEW_TT"
+                    target_profile={"oracle-tibero":"TIBERO_NEW_OT","tibero-tibero":"TIBERO_NEW_TT","column-transform":"TIBERO_CONTACT"}[track]
                     md=(ROOT/"examples"/name).read_text(encoding="utf-8").replace("profile: TIBERO_NEW",f"profile: {target_profile}")
                     page,_=business.get("/contracts")
                     page,url=business.post("/contracts",{"markdown":md},page)
                     doc=urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["id"][0]
                     assert b"CODE_MAP" in page if track=="oracle-tibero" else b"COPY" in page
-                    page,_=business.post(f"/contracts/{doc}/transition",{"version":"1","action":"submit"},page)
+                    version=1
+                    if track=="column-transform":
+                        assert b"AUTO_COPY" in page and b"CONCAT" in page and b"SPLIT" in page
+                        # Exercise the advanced mapping editor, not just the raw full-document editor.
+                        class MappingText(html.parser.HTMLParser):
+                            def __init__(self, html_text):
+                                super().__init__(); self.value=""; self.active=False; self.feed(html_text)
+                            def handle_starttag(self, tag, attrs):
+                                if tag=="textarea" and dict(attrs).get("name")=="mapping": self.active=True
+                            def handle_endtag(self, tag):
+                                if tag=="textarea": self.active=False
+                            def handle_data(self, data):
+                                if self.active: self.value+=data
+                        mapping=MappingText(page.decode()).value
+                        assert "AUTO_COPY" in mapping
+                        page,_=business.post(f"/contracts/{doc}/mapping",{"version":"1","mapping":mapping},page)
+                        assert b"AUTO_COPY" in page and b"SPLIT" in page
+                        version=2
+                    page,_=business.post(f"/contracts/{doc}/transition",{"version":str(version),"action":"submit"},page)
                     page,_=admin.get("/contracts?id="+doc)
-                    page,_=admin.post(f"/contracts/{doc}/transition",{"version":"2","action":"approve","note":"synthetic fixture"},page)
-                    bundle,_=admin.get(f"/contracts/{doc}/versions/3/bundle")
+                    page,_=admin.post(f"/contracts/{doc}/transition",{"version":str(version+1),"action":"approve","note":"synthetic fixture"},page)
+                    bundle,_=admin.get(f"/contracts/{doc}/versions/{version+2}/bundle")
                     approved=root/(track+".json")
                     approved.write_bytes(bundle)
-                    review,_=admin.get(f"/contracts/{doc}/versions/3/review")
+                    review,_=admin.get(f"/contracts/{doc}/versions/{version+2}/review")
                     assert b"SHA-256" in review
+                    exported,_=business.get(f"/contracts/{doc}/versions/{version+2}/approved-md")
+                    assert b"status: APPROVED" in exported and b"original_md_sha256:" in exported
+                    if track=="column-transform": assert b"RESOLVED_AUTO_1" in exported and b"default: EXPLICIT" in exported
                     lab=root/track
                     cli(root,env,"lab-init",lab,track)
                     local={**env,"MIG_BATCH_CHUNK":"2"}
@@ -141,12 +163,12 @@ def run():
                     reports=[json.loads(p.read_text()) for p in work.glob("report-*.json")]
                     done=next(r for r in reports if r["status"]=="COMPLETED")
                     assert done["sourceRows"]==done["targetRows"]==done["identicalRows"]==rows
-                    assert done["lab"] is True and done["documentId"]==doc and done["version"]==3
-                    page,_=admin.get(f"/contracts?id={doc}&version=3")
-                    page=admin.upload("/contracts/evidence",page,{"id":doc,"version":"3"},work/f"evidence-{done['attempt']}.json")
+                    assert done["lab"] is True and done["documentId"]==doc and done["version"]==version+2
+                    page,_=admin.get(f"/contracts?id={doc}&version={version+2}")
+                    page=admin.upload("/contracts/evidence",page,{"id":doc,"version":str(version+2)},work/f"evidence-{done['attempt']}.json")
                     assert b"COMPLETED" in page and "서명된 배치 증적 등록 완료".encode() in page
                     print(f"{track}: packaged web approval, signed bundle, {rows} rows, batch check/run/verify and signed evidence import PASS",flush=True)
-                    approved_refs.append(f"{doc}:3")
+                    approved_refs.append(f"{doc}:{version+2}")
                     new_lab=root/("set-"+track)
                     cli(root,env,"lab-init",new_lab,track)
                     for profile,suffix in [(source_profile,"source"),(target_profile,"target")]:
@@ -162,8 +184,8 @@ def run():
                 cli(root,set_env,"run-set",set_file,pub,work,"--lab","--confirm-frozen")
                 cli(root,set_env,"verify-set",set_file,pub,work,"--lab")
                 state=json.loads((work/"cutover.state.json").read_text())
-                assert state["status"]=="COMPLETED" and len(state["baselines"])==2
-                print("ordered frozen two-table cutover set: packaged check-set/run-set/verify-set PASS",flush=True)
+                assert state["status"]=="COMPLETED" and len(state["baselines"])==3
+                print("ordered frozen three-table cutover set: packaged check-set/run-set/verify-set PASS",flush=True)
             finally:
                 server.terminate()
                 try:

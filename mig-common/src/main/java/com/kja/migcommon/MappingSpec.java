@@ -10,12 +10,12 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** Versioned, declarative subset. Never interprets Markdown or YAML values as SQL. */
 public record MappingSpec(String id, String title, String track, Table source, Table target,
-                          List<Rule> rules, List<KeyPair> keys, Map<String, Parameter> parameters) {
+                          List<Rule> rules, List<KeyPair> keys, Map<String, Parameter> parameters, String formatVersion, Map<String,String> exclusions) {
     public static final int MAX_MD = 262_144;
     public enum Engine { ORACLE, TIBERO }
     public enum Kind { TEXT, DECIMAL, DATE, TIMESTAMP }
-    public enum Op { COPY, CAST, CODE_MAP, PARAMETER }
-    public enum NullPolicy { REJECT, PRESERVE }
+    public enum Op { COPY, CAST, CODE_MAP, PARAMETER, CONSTANT, CONCAT, SPLIT, SUBSTRING, TRIM, REPLACE, LPAD, RPAD, UPPER, LOWER, ADD, SUBTRACT, MULTIPLY, DIVIDE, ROUND, DATE_PARSE, DATE_FORMAT, DATE_ADD, LOOKUP, COALESCE, CASE, NULLIF, DEFAULT }
+    public enum NullPolicy { REJECT, PRESERVE, DEFAULT }
     public record Type(Kind kind, int size, int scale, String unit) {
         private static final Pattern TEXT = Pattern.compile("VARCHAR2\\(([1-9][0-9]{0,3})\\)");
         private static final Pattern NUM = Pattern.compile("NUMBER\\(([1-9][0-9]?),([0-9]{1,2})\\)");
@@ -79,21 +79,33 @@ public record MappingSpec(String id, String title, String track, Table source, T
     }
     public record KeyPair(String source,String target) {}
     public record Parameter(Type type,Object value) {}
-    public record Rule(String id,String source,String target,Op op,NullPolicy nullPolicy,Map<String,String> values,String parameter,String note) {}
+    public record Rule(String id,String source,String target,Op op,NullPolicy nullPolicy,Map<String,String> values,String parameter,String note,
+                       List<String> sources,List<String> targets,Map<String,Object> options,boolean automatic,boolean extended) {
+        public Rule(String id,String source,String target,Op op,NullPolicy nullPolicy,Map<String,String> values,String parameter,String note){
+            this(id,source,target,op,nullPolicy,values,parameter,note,source==null?List.of():List.of(source),List.of(target),Map.of(),false,false);
+        }
+        public String detail(){
+            return parameter!=null?parameter:extended?options.toString():values.isEmpty()?"":new TreeMap<>(values).toString();
+        }
+    }
 
-    public static MappingSpec parse(String markdown) {
-        require(markdown!=null && markdown.length()<=MAX_MD,"MD 크기 제한 초과");
+    public static MappingSpec parse(String markdown) {return parse(markdown,MAX_MD);}
+    // Only server-generated derived documents use the larger bound; uploads and execution bundles retain MAX_MD.
+    static MappingSpec parseDerived(String markdown){return parse(markdown,2_097_152);}
+    private static MappingSpec parse(String markdown,int maxLength) {
+        require(markdown!=null && markdown.length()<=maxLength,"MD 크기 제한 초과");
         String text=markdown.replace("\r\n","\n");
         require(text.startsWith("---\n"),"MD YAML 프론트메터 필요");
         int end=text.indexOf("\n---\n",4);
         require(end>4,"프론트메터 종료 구분자 필요");
         LoaderOptions opts=new LoaderOptions();
         opts.setAllowDuplicateKeys(false); opts.setMaxAliasesForCollections(0);
-        opts.setCodePointLimit(MAX_MD); opts.setNestingDepthLimit(20);
+        opts.setCodePointLimit(maxLength); opts.setNestingDepthLimit(20);
         Map<String,Object> root;
         try {root=map(new Yaml(new SafeConstructor(opts)).load(text.substring(4,end)));}
         catch(RuntimeException e) {throw fail("YAML 형식 오류 또는 중복 키");}
-        require("1.0".equals(string(root,"format_version")),"지원하지 않는 format_version");
+        String format=string(root,"format_version");
+        require(Set.of("1.0","1.1").contains(format),"지원하지 않는 format_version");
         String id=string(root,"id"), title=string(root,"title"), track=string(root,"track");
         require(id.matches("[A-Za-z0-9_-]{1,80}") && title.length()<=200,"문서 ID/제목 형식 오류");
         Table source=table(map(root.get("source"))),target=table(map(root.get("target")));
@@ -105,7 +117,7 @@ public record MappingSpec(String id, String title, String track, Table source, T
             && "EMPTY_TARGET".equals(string(migration,"target_policy")) && "BLOCK_CUTOVER".equals(string(migration,"reject_policy")),"FULL/동결/빈 대상/오류 차단 정책만 지원");
         // The selection and operations are intentionally closed: no arbitrary SQL, JOIN, filter or execution script.
         var m=map(root.get("mapping"));
-        keysOnly(m,Set.of("cardinality","selection","key_pairs","rules","unmapped_source"));
+        keysOnly(m,format.equals("1.1")?Set.of("cardinality","selection","key_pairs","rules","unmapped_source","default","lookups"):Set.of("cardinality","selection","key_pairs","rules","unmapped_source"));
         require("ONE_TO_ONE".equals(string(m,"cardinality")) && "ALL_ROWS".equals(string(m,"selection")),"1:1 전체 이관만 지원");
         var params=new LinkedHashMap<String,Parameter>();
         for(var e:map(migration.get("parameters")).entrySet()){
@@ -125,12 +137,16 @@ public record MappingSpec(String id, String title, String track, Table source, T
         }
         List<Rule> rules=new ArrayList<>();
         Set<String> ids=new HashSet<>(),usedTargets=new HashSet<>(),usedSources=new HashSet<>();
-        for(Object item:list(m,"rules")){
+        if(format.equals("1.1")) {
+            rules.addAll(ExtendedRules.parse(m,source,target,params));
+            for(Rule r:rules){require(ids.add(r.id()),"중복 규칙 ID"); usedSources.addAll(r.sources());for(String d:r.targets())require(usedTargets.add(d),"중복 대상 컬럼");}
+        }else for(Object item:list(m,"rules")){
             var r=map(item);
             keysOnly(r,Set.of("id","source","target","op","null_policy","note","values","parameter","target_type","overflow_policy","rounding_policy","unmapped_policy"));
             String rid=string(r,"id"), src=optional(r,"source"), dst=ident(string(r,"target"));
             require(rid.matches("[A-Za-z0-9_-]{1,80}") && ids.add(rid)&&usedTargets.add(dst),"중복 규칙/대상 컬럼");
             Op op=enumeration(Op.class,string(r,"op")); NullPolicy np=enumeration(NullPolicy.class,string(r,"null_policy"));
+            require(Set.of(Op.COPY,Op.CAST,Op.CODE_MAP,Op.PARAMETER).contains(op)&&np!=NullPolicy.DEFAULT,"format 1.0 규칙 범위 초과");
             Column dc=target.column(dst),sc=src==null?null:source.column(ident(src));
             require((op==Op.PARAMETER)==(src==null),"PARAMETER 원본은 null, 나머지는 컬럼 필수");
             if(sc!=null) usedSources.add(src);
@@ -160,20 +176,23 @@ public record MappingSpec(String id, String title, String track, Table source, T
                     param=string(r,"parameter");
                     require(params.containsKey(param)&&params.get(param).type.equals(dc.type),"파라미터 타입 불일치");
                 }
+                default -> throw fail("format 1.0 미지원 규칙");
             }
             rules.add(new Rule(rid,src,dst,op,np,Map.copyOf(values),param,optional(r,"note")));
         }
-        require(usedTargets.size()==target.columns.size(),"대상 컬럼 누락");
+        require(usedTargets.size()==target.columns.size(),"대상 컬럼 누락: "+target.columns.stream().map(Column::name).filter(n->!usedTargets.contains(n)).limit(10).toList());
+        Map<String,String> exclusions=new LinkedHashMap<>();
         for(Object item:list(m,"unmapped_source")){
             var u=map(item); String n=ident(string(u,"source")); source.column(n);
             require("EXCLUDE".equals(string(u,"disposition")) && Boolean.TRUE.equals(u.get("approval_required"))
                 && !string(u,"reason").isBlank() && usedSources.add(n),"미매핑 원본은 사유와 승인 필요");
+            exclusions.put(n,string(u,"reason"));
         }
-        require(usedSources.size()==source.columns.size(),"원본 컬럼 누락 또는 제외 사유 누락");
+        require(usedSources.size()==source.columns.size(),"원본 컬럼 누락 또는 제외 사유 누락: "+source.columns.stream().map(Column::name).filter(n->!usedSources.contains(n)).limit(10).toList());
         List<KeyPair> keys=new ArrayList<>();
         for(Object item:list(m,"key_pairs")){
             var k=map(item);String a=ident(string(k,"source")),b=ident(string(k,"target"));
-            require(rules.stream().anyMatch(r->a.equals(r.source)&&b.equals(r.target)&&r.op==Op.COPY),"PK는 COPY 규칙 필수");
+            require(rules.stream().anyMatch(r->r.sources.equals(List.of(a))&&r.targets.equals(List.of(b))&&r.op==Op.COPY&&r.nullPolicy==NullPolicy.REJECT&&(!r.extended||!r.options.containsKey("overflow_policy")||"REJECT".equals(r.options.get("overflow_policy")))),"PK는 COPY 규칙 필수");
             require(source.column(a).type.equals(target.column(b).type),"PK 타입/길이 변경 미지원");
             keys.add(new KeyPair(a,b));
         }
@@ -187,10 +206,10 @@ public record MappingSpec(String id, String title, String track, Table source, T
             if("SUM_EQUAL".equals(v.get("check"))) {
                 String a=string(v,"source"),b=string(v,"target");
                 require("0.00".equals(string(v,"tolerance"))||"0".equals(string(v,"tolerance")),"SUM 허용 오차 0만 지원");
-                require(rules.stream().anyMatch(r->a.equals(r.source)&&b.equals(r.target)&&(r.op==Op.COPY||r.op==Op.CAST))&&source.column(a).type.kind==Kind.DECIMAL,"SUM 검증 대상 불일치");
+                require(rules.stream().anyMatch(r->r.sources.equals(List.of(a))&&r.targets.equals(List.of(b))&&(r.op==Op.COPY||r.op==Op.CAST)&&r.nullPolicy!=NullPolicy.DEFAULT&&(!r.extended||!r.options.containsKey("rounding_mode")))&&source.column(a).type.kind==Kind.DECIMAL,"SUM 검증 대상 불일치");
             }
         }
-        return new MappingSpec(id,title,track,source,target,List.copyOf(rules),List.copyOf(keys),Map.copyOf(params));
+        return new MappingSpec(id,title,track,source,target,List.copyOf(rules),List.copyOf(keys),Map.copyOf(params),format,Collections.unmodifiableMap(exclusions));
     }
     public void requireReady(){
         for(Rule r:rules) if(r.op==Op.PARAMETER) require(parameters.get(r.parameter).value!=null,"승인 전 파라미터 value 필요: "+r.parameter);
@@ -224,12 +243,12 @@ public record MappingSpec(String id, String title, String track, Table source, T
         return new Table(profile,enumeration(Engine.class,string(t,"engine")),optional(t,"version"),ident(string(t,"schema")),ident(string(t,"table")),List.copyOf(columns),pk,List.copyOf(indexes),List.copyOf(checks));
     }
     public static String ident(String s){require(s!=null&&s.matches("[A-Z][A-Z0-9_]{0,127}"),"대문자 비인용 식별자만 지원");return s;}
-    private static void keysOnly(Map<String,Object> m,Set<String> allowed){require(allowed.containsAll(m.keySet()),"지원하지 않는 매핑 속성");}
-    private static <E extends Enum<E>> E enumeration(Class<E> c,String s){try{return Enum.valueOf(c,s);}catch(Exception e){throw fail("지원하지 않는 값: "+s);}}
-    private static String string(Map<String,Object> m,String k){String s=optional(m,k);require(s!=null&&!s.isBlank(),k+" 필수");return s;}
-    private static String optional(Map<String,Object> m,String k){Object x=m.get(k);require(x==null||x instanceof String,k+" 문자열 형식 필요");return (String)x;}
-    private static List<?> list(Map<String,Object> m,String k){Object v=m.get(k);require(v instanceof List<?>,k+" 목록 필요");return (List<?>)v;}
-    private static Map<String,Object> map(Object o){
+    static void keysOnly(Map<String,Object> m,Set<String> allowed){require(allowed.containsAll(m.keySet()),"지원하지 않는 매핑 속성");}
+    static <E extends Enum<E>> E enumeration(Class<E> c,String s){try{return Enum.valueOf(c,s);}catch(Exception e){throw fail("지원하지 않는 값: "+s);}}
+    static String string(Map<String,Object> m,String k){String s=optional(m,k);require(s!=null&&!s.isBlank(),k+" 필수");return s;}
+    static String optional(Map<String,Object> m,String k){Object x=m.get(k);require(x==null||x instanceof String,k+" 문자열 형식 필요");return (String)x;}
+    static List<?> list(Map<String,Object> m,String k){Object v=m.get(k);require(v instanceof List<?>,k+" 목록 필요");return (List<?>)v;}
+    static Map<String,Object> map(Object o){
         require(o instanceof Map<?,?>,"객체 형식 필요");Map<String,Object> r=new LinkedHashMap<>();
         for(var e:((Map<?,?>)o).entrySet()){require(e.getKey() instanceof String,"키는 문자열이어야 합니다");r.put((String)e.getKey(),e.getValue());}
         return r;

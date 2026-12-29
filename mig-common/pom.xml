@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>com.kja</groupId><artifactId>mig-board</artifactId><version>0.2.0</version><relativePath>../pom.xml</relativePath></parent>
+  <parent><groupId>com.kja</groupId><artifactId>mig-board</artifactId><version>0.3.0</version><relativePath>../pom.xml</relativePath></parent>
   <artifactId>mig-common</artifactId>
   <dependencies>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId></dependency>

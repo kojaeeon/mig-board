@@ -82,6 +82,34 @@ class ContractWorkflowTest {
             .with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().is3xxRedirection());
         mvc.perform(get(route+"/versions/2/review").with(user("business").roles("BUSINESS"))).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("A=11")));
     }
+
+    @Test void approvedResolvedMdRequiresLedgerApprovalAndMappingEditAuthorization()throws Exception{
+        String md=Files.readString(Path.of("../examples/03_oracle_to_tibero_COLUMN_TRANSFORM.md"));
+        String redirect=mvc.perform(post("/contracts").param("markdown",md).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        String id=redirect.substring(redirect.indexOf('=')+1),route="/contracts/"+id;
+        String mapping=com.kja.migcommon.RuleEditor.mappingYaml(md);
+        mvc.perform(get(route+"/versions/1/approved-md").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(post(route+"/mapping").param("version","1").param("mapping",mapping).with(user("business").roles("BUSINESS"))).andExpect(status().isForbidden());
+        mvc.perform(post(route+"/mapping").param("version","1").param("mapping",mapping).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(route+"/mapping").param("version","1").param("mapping",mapping.replace("AUTO_COPY","EXPLICIT")).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(flash().attributeExists("error"));
+        mvc.perform(post(route+"/mapping").param("version","1").param("mapping",mapping).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().is3xxRedirection());
+        mvc.perform(post(route+"/mapping").param("version","1").param("mapping",mapping).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(flash().attributeExists("error"));
+        action(route,"submit",2,"business","BUSINESS",null,null);action(route,"approve",3,"admin","ADMIN",null,"approved");
+        String approved=mvc.perform(get(route+"/versions/4/approved-md").with(user("business").roles("BUSINESS"))).andExpect(status().isOk())
+            .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.containsString("approved.md")))
+            .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(approved.contains("status: APPROVED"));assertTrue(approved.contains("RESOLVED_AUTO_1"));assertTrue(approved.contains("default: EXPLICIT"));
+        mvc.perform(get(route+"/versions/4/approved-md").with(user("other").roles("BUSINESS"))).andExpect(status().isNotFound());
+        mvc.perform(post(route+"/mapping").param("version","4").param("mapping",mapping).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().isForbidden());
+        // The exported approval metadata alone never authorizes execution on re-import.
+        String copied=mvc.perform(post("/contracts").param("markdown",approved).with(user("business").roles("BUSINESS")).with(csrf())).andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        String copiedId=copied.substring(copied.indexOf('=')+1);
+        mvc.perform(get("/contracts/"+copiedId+"/versions/1/approved-md").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/contracts/"+copiedId+"/versions/1/bundle").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        action(route,"successor",4,"business","BUSINESS",null,null);
+        String historical=mvc.perform(get(route+"/versions/4/approved-md").with(user("business").roles("BUSINESS"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(approved,historical);
+    }
     void action(String route,String action,int version,String name,String role,String markdown,String note)throws Exception{
         var r=post(route+"/transition").param("action",action).param("version",""+version).with(user(name).roles(role)).with(csrf());
         if(markdown!=null)r.param("markdown",markdown);if(note!=null)r.param("note",note);

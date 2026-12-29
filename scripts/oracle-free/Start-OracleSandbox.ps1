@@ -8,7 +8,7 @@ $env:MIG_ORACLE_SANDBOX_URL = $credentials.url
 $env:MIG_ORACLE_SOURCE_PASSWORD = $credentials.sourcePassword
 $env:MIG_ORACLE_TARGET_PASSWORD = $credentials.targetPassword
 $env:MIGBOARD_PORT = [string]$Port
-$jar = Join-Path $workspace 'mig-web/target/mig-web-0.2.0.jar'
+$jar = Join-Path $workspace 'mig-web/target/mig-web-0.3.0.jar'
 if (!(Test-Path -LiteralPath $jar)) { throw 'Build the application using mvn package first.' }
 $pidFile = Join-Path $privateDir 'server.pid'
 if (Test-Path -LiteralPath $pidFile) {

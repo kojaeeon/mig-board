@@ -80,6 +80,17 @@ public class ContractService {
         must(doc.owner().equals(owner)&&Set.of("DRAFT","RETURNED").contains(doc.status()));
         return transition(id,version,"edit",RuleEditor.edit(doc.markdown(),edit),"규칙 그리드 편집",owner,actor,admin);
     }
+    @Transactional public ContractRevision editMapping(String id,int version,String mapping,String owner,String actor,boolean admin){
+        var doc=current(id,owner,admin);
+        if(doc.version()!=version)throw new ResponseStatusException(CONFLICT,"개정 충돌");
+        must(doc.owner().equals(owner)&&Set.of("DRAFT","RETURNED").contains(doc.status()));
+        return transition(id,version,"edit",RuleEditor.replaceMapping(doc.markdown(),mapping),"고급 매핑 편집",owner,actor,admin);
+    }
+    public String exportApprovedMd(String id,int version,String owner,boolean admin){
+        var r=revision(id,version,owner,admin);
+        must(r.status().equals("APPROVED"));
+        return ApprovedDocument.render(new ApprovalBundle.Approved(id,version,r.actor(),r.changedAt(),r.sha256(),r.markdown()));
+    }
     public byte[] export(String id,int version,String owner,boolean admin)throws Exception{
         must(admin);
         var r=revision(id,version,owner,true);

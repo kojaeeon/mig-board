@@ -50,7 +50,7 @@ public final class BatchMain {
             }return 0;
         }
         if(args.length==0||args[0].equals("--help")){
-            System.out.println("keygen <key-dir>\nlab-init <new-dir> <oracle-tibero|tibero-tibero>\nprobe <ORACLE|TIBERO> <profile>\ncheck <approved.json> <public.key> <work-dir> [--lab]\nverify <approved.json> <public.key> <work-dir> [--lab]\nrun <approved.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]\ncheck-set|verify-set <cutover.json> <public.key> <work-dir> [--lab]\nrun-set <cutover.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]");
+            System.out.println("keygen <key-dir>\nlab-init <new-dir> <oracle-tibero|tibero-tibero|column-transform>\nprobe <ORACLE|TIBERO> <profile>\ncheck <approved.json> <public.key> <work-dir> [--lab]\nverify <approved.json> <public.key> <work-dir> [--lab]\nrun <approved.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]\ncheck-set|verify-set <cutover.json> <public.key> <work-dir> [--lab]\nrun-set <cutover.json> <public.key> <work-dir> --confirm-frozen [--resume] [--lab]");
             return 0;
         }
         if(args.length>=4&&Set.of("check-set","run-set","verify-set").contains(args[0])){

@@ -125,4 +125,32 @@ class BatchWorkflowTest {
         assertTrue(Files.readString(work.resolve("cutover.state.json")).contains("COMPLETED"));
     }
 
+    Fixture prepareAdvanced()throws Exception{
+        String md=Files.readString(Path.of("../examples/03_oracle_to_tibero_COLUMN_TRANSFORM.md"));
+        Path keys=dir.resolve("keys");ApprovalBundle.generateKeys(keys);
+        Path b=dir.resolve("advanced.json");
+        Files.write(b,ApprovalBundle.sign(new ApprovalBundle.Approved(UUID.randomUUID().toString(),3,"admin",Instant.now().toString(),ApprovalBundle.mdHash(md),md),ApprovalBundle.privateKey(keys.resolve("approval-private.key"))));
+        Path lab=dir.resolve("advanced-lab");LabFixtures.create(lab,"column-transform");
+        String source="jdbc:h2:file:"+lab.resolve("source")+";MODE=Oracle",target="jdbc:h2:file:"+lab.resolve("target")+";MODE=Oracle";
+        Map<String,String> env=Map.of("MIG_ORACLE_CONTACT_URL",source,"MIG_ORACLE_CONTACT_USER","sa","MIG_ORACLE_CONTACT_PASSWORD","mig-lab-only","MIG_TIBERO_CONTACT_URL",target,"MIG_TIBERO_CONTACT_USER","sa","MIG_TIBERO_CONTACT_PASSWORD","mig-lab-only","MIG_BATCH_CHUNK","1");
+        return new Fixture(source,target,env,b,keys.resolve("approval-public.key"),dir.resolve("work"));
+    }
+    @Test void advancedChunkTransformsBothDirectionsAndExactValues()throws Exception{
+        Fixture f=prepareAdvanced();
+        assertEquals(0,invoke(f,"check"));assertEquals(0,invoke(f,"run","--confirm-frozen"));assertEquals(0,invoke(f,"verify"));
+        try(Connection c=DriverManager.getConnection(f.target,"sa","mig-lab-only");Statement st=c.createStatement();ResultSet r=st.executeQuery("SELECT SALE_ID,PHONE_NO,REGION,BRANCH_NO,GROSS_AMT,STATUS_CD,MEMO,USE_YN FROM NEW_SALES.TB_CONTACTS ORDER BY SALE_ID")){
+            assertTrue(r.next());assertEquals("000000000001",r.getString(1));assertEquals("02-12345678",r.getString(2));assertEquals("SEOUL",r.getString(3));assertEquals("001",r.getString(4));assertEquals("110.28",r.getBigDecimal(5).toPlainString());assertEquals("01",r.getString(6));assertEquals("한글",r.getString(7));assertEquals("Y",r.getString(8));
+            assertTrue(r.next());assertNull(r.getString(7));assertEquals("02",r.getString(6));
+            assertTrue(r.next());assertEquals("-33.00",r.getBigDecimal(5).toPlainString());assertEquals("02-00000001",r.getString(2));assertFalse(r.next());
+        }
+    }
+    @Test void advancedInvalidSplitBlocksBeforeWrites()throws Exception{
+        Fixture f=prepareAdvanced();
+        try(Connection c=DriverManager.getConnection(f.source,"sa","mig-lab-only");Statement st=c.createStatement()){
+            st.executeUpdate("UPDATE LEGACY_SALES.CONTACTS SET BRANCH_PATH='SEOUL/001/EXTRA' WHERE SALE_ID='000000000003'");
+        }
+        assertThrows(IllegalArgumentException.class,()->invoke(f,"run","--confirm-frozen"));
+        try(Connection c=DriverManager.getConnection(f.target,"sa","mig-lab-only");Statement st=c.createStatement();ResultSet r=st.executeQuery("SELECT COUNT(*) FROM NEW_SALES.TB_CONTACTS")){assertTrue(r.next());assertEquals(0,r.getLong(1));}
+    }
+
 }
